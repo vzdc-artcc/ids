@@ -1,12 +1,11 @@
 'use server';
 
 import {z} from "zod";
-import {revalidatePath} from "next/cache";
 import prisma from "@/lib/prisma";
-import {getSession} from "@/lib/session";
+import {requireSession} from "@/lib/session";
 import {publicUserSelect} from "@/lib/publicUser";
 import {compareByAircraftState} from "@/lib/releaseRequest";
-import type {QueuedReleaseRequest, ReleaseRequestWithUser} from "@/types";
+import {QueuedReleaseRequest, RELEASE_MODES, ReleaseRequestWithUser} from "@/types";
 
 const includeStartedBy = {
     startedBy: {
@@ -37,14 +36,12 @@ export const fetchReleaseRequests = async (): Promise<ReleaseRequestWithUser[]> 
 
 /** Deletes a release request. Returns false if someone else already deleted it. */
 export const deleteReleaseRequest = async (id: string): Promise<boolean> => {
-    const count = await deleteReleaseRequestsById([id]);
-
-    revalidatePath('/app/tmu');
-
-    return count > 0;
+    return await deleteReleaseRequestsById([id]) > 0;
 }
 
 export const deleteReleaseRequestsById = async (ids: string[]): Promise<number> => {
+    await requireSession();
+
     const {count} = await prisma.releaseRequest.deleteMany({
         where: {
             id: {
@@ -80,11 +77,7 @@ export const createReleaseRequest = async (facility: string, formData: FormData)
         return { errors: result.error.issues };
     }
 
-    const session = await getSession();
-
-    if (!session) {
-        throw new Error("No session");
-    }
+    const session = await requireSession();
 
     const request = await prisma.releaseRequest.create({
         data: {
@@ -102,54 +95,52 @@ export const createReleaseRequest = async (facility: string, formData: FormData)
     return { request };
 }
 
-export const setReleaseTime = async (id: string, mode: 'window' | 'before' | 'after', time?: Date,) => {
-    const r = await prisma.releaseRequest.update({
-        where: {
-            id,
-        },
-        data: {
-            releaseTime: time || null,
-            released: true,
-            condition: mode,
-        },
-        include: includeStartedBy,
-    });
+const releaseTimesZ = z.array(z.object({
+    id: z.string(),
+    mode: z.enum(RELEASE_MODES),
+    time: z.date().nullable(),
+}));
 
-    revalidatePath('/app/tmu');
-    return r;
+/** Releases aircraft, all or none. Requests that were deleted in the meantime are skipped. Returns how many were released. */
+export const setReleaseTimes = async (releases: z.infer<typeof releaseTimesZ>): Promise<number> => {
+    await requireSession();
+
+    const results = await prisma.$transaction(releaseTimesZ.parse(releases).map(({id, mode, time}) =>
+        prisma.releaseRequest.updateMany({
+            where: {id},
+            data: {
+                releaseTime: time,
+                released: true,
+                condition: mode,
+            },
+        })));
+
+    return results.reduce((total, {count}) => total + count, 0);
 }
 
 export const removeReleaseTime = async (id: string) => {
-    const r = await prisma.releaseRequest.update({
-        where: {
-            id,
-        },
+    await requireSession();
+
+    await prisma.releaseRequest.updateMany({
+        where: {id},
         data: {
             releaseTime: null,
             released: false,
             condition: null,
         },
-        include: includeStartedBy,
     });
-
-    revalidatePath('/app/tmu');
-    return r;
 }
 
 export const deleteReleaseRequests = async (onlyPast: boolean) => {
-    if (onlyPast) {
-        await prisma.releaseRequest.deleteMany({
-            where: {
-                releaseTime: {
-                    lt: new Date(Date.now() - 1000*60*20),
-                },
-            },
-        });
-    } else {
-        await prisma.releaseRequest.deleteMany();
-    }
+    await requireSession();
 
-    revalidatePath('/', 'layout');
+    await prisma.releaseRequest.deleteMany({
+        where: onlyPast ? {
+            releaseTime: {
+                lt: new Date(Date.now() - 1000 * 60 * 20),
+            },
+        } : {},
+    });
 }
 
 export const notifyNewReleaseStatus = async (id: string, status: string, freeText: string) => {

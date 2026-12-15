@@ -11,6 +11,15 @@ export const getSession = cache(async () => auth.api.getSession({
     headers: await headers(),
 }));
 
+/** For server actions, which anyone can call without opening a page. */
+export const requireSession = async () => {
+    const session = await getSession();
+    if (!session) {
+        throw new Error("No session");
+    }
+    return session;
+}
+
 export const getIsStaff = cache(async (cid: string): Promise<boolean> => {
     try {
         const res = await fetch(process.env.IS_STAFF_ENDPOINT?.replace('{cid}', cid) || '', {

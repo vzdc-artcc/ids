@@ -5,9 +5,9 @@ import {Box, Button, FormControl, Grid, InputLabel, MenuItem, Select, TextField,
 import {createReleaseRequest} from "@/actions/release";
 import {toast} from "react-toastify";
 import {socket} from "@/lib/socket";
-import {AIRCRAFT_STATES} from "@/types";
+import {AIRCRAFT_STATES, AIRCRAFT_TYPES} from "@/types";
 
-export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: string, onSubmit?: () => void }) {
+export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
 
     const [initState, setInitState] = useState("PUSH");
     const [aircraftType, setAircraftType] = useState('J');
@@ -22,7 +22,6 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
 
         socket.emit('new-release-request', request.id);
         toast.success(`${request.callsign} FROM ${request.origin} -> ${request.destination}`);
-        onSubmit?.();
         setInitState("PUSH");
         setAircraftType('J');
     }
@@ -62,7 +61,6 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                             defaultValue={facilityId}
                             required
                             fullWidth
-                            helperText={!facilityId ? "TMU IDS ONLY: Include the facility ID of the origin (ZDC, PCT, KDCA, etc.) to have it pair to the appropriate facility." : '' }
                         />
                     </Grid>
 
@@ -92,11 +90,9 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                                 onChange={e => setAircraftType(e.target.value)}
                                 required
                             >
-                                <MenuItem value="J">JET</MenuItem>
-                                <MenuItem value="P">PROPELLER</MenuItem>
-                                <MenuItem value="H">HEAVY</MenuItem>
-                                <MenuItem value="S">SUPER</MenuItem>
-                                <MenuItem value="FPL">OTHER</MenuItem>
+                                {Object.entries(AIRCRAFT_TYPES).map(([type, name]) => (
+                                    <MenuItem key={type} value={type}>{name}</MenuItem>
+                                ))}
                             </Select>
                         </FormControl>
                     </Grid>

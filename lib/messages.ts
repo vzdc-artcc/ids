@@ -1,4 +1,4 @@
-import type {Change} from "@/hooks/useMessageOnChange";
+import type {Change} from "@/hooks/useOnChange";
 import type {NewMessage} from "@/lib/messageStore";
 
 /** For sectors with the status OPEN, CLOSED, or the name of the sector that they are consolidated to. */

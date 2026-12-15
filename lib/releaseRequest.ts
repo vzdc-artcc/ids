@@ -80,7 +80,7 @@ export const compareByStatus = (a: ReleaseRequestWithStatus, b: ReleaseRequestWi
 }
 
 /** Whether the aircraft missed its release. Unlike shouldKeepReleaseRequest, there is no grace period. */
-export const isReleaseExpired = (rr: ReleaseRequest, now: number): boolean => {
+export const isReleaseExpired = (rr: Pick<ReleaseRequest, 'releaseTime' | 'condition'>, now: number): boolean => {
     if (!rr.releaseTime) return false;
     switch (rr.condition) {
         case 'window':
