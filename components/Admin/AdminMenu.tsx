@@ -66,7 +66,7 @@ export default function AdminMenu() {
                     {/*        <ListItemText primary="Airspace Diagrams"/>*/}
                     {/*    </ListItemButton>*/}
                     {/*</Link>*/}
-                    <Link href="/admin/tmu" style={{textDecoration: 'none', color: 'inherit',}}>
+                    <Link href="/app/tmu" style={{textDecoration: 'none', color: 'inherit',}}>
                         <ListItemButton>
                             <ListItemIcon>
                                 <CellTower/>

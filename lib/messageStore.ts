@@ -3,7 +3,10 @@ import type {Sound} from "@/lib/sound";
 const MAX_MESSAGES = 100;
 const KEEP_ACKNOWLEDGED_MS = 2 * 60 * 60 * 1000;
 
-export type MessagePriority = 'high' | 'medium' | 'low';
+/** The highest one first. */
+export const MESSAGE_PRIORITIES = ['high', 'medium', 'low'] as const;
+
+export type MessagePriority = typeof MESSAGE_PRIORITIES[number];
 
 export type NewMessage = {
     text: string,
@@ -67,13 +70,25 @@ export const createMessageStore = (storageKey: string) => {
                 listeners.delete(listener);
             };
         },
-        /** A message replaces an identical one that nobody acknowledged yet, instead of showing it twice. */
+        /**
+         * A message replaces an identical one that is not acknowledged yet, instead of showing it twice. It keeps the
+         * higher priority, because TMU can send the same text as a message and as a notice.
+         */
         add: (added: NewMessage[]) => {
             const time = Date.now();
-            const isRepeated = (m: Message) => !m.acknowledged && added.some(({text}) => text === m.text);
+            const repeated = getMessages().filter((m) => !m.acknowledged && added.some(({text}) => text === m.text));
+            const getPriority = ({text, priority}: NewMessage) => MESSAGE_PRIORITIES.find((p) =>
+                p === priority || repeated.some((m) => m.text === text && m.priority === p)) ?? priority;
+
             update(trim([
-                ...added.map((message) => ({...message, id: `${time}-${nextId++}`, time, acknowledged: false})),
-                ...getMessages().filter((m) => !isRepeated(m)),
+                ...added.map((message) => ({
+                    ...message,
+                    priority: getPriority(message),
+                    id: `${time}-${nextId++}`,
+                    time,
+                    acknowledged: false,
+                })),
+                ...getMessages().filter((m) => !repeated.includes(m)),
             ], time));
         },
         acknowledge: (id: string) => update(getMessages().map((m) => m.id === id ? {...m, acknowledged: true} : m)),

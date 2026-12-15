@@ -13,6 +13,9 @@ export const TIME_BOX = 'data-release-time';
 
 const toRelease = ({mode, time}: ReleaseTime) => ({released: true, releaseTime: time, condition: mode});
 
+// Shorter than on the facility pages, to leave space for the free text.
+const getShortTimeText = (release: Parameters<typeof getReleaseTimeText>[0]) => getReleaseTimeText(release).replace('AIRBORNE ', '');
+
 const focusNextPending = (timeBox: HTMLElement) => {
     const timeBoxes = [...document.querySelectorAll<HTMLElement>(`[${TIME_BOX}]`)];
     const next = timeBoxes.slice(timeBoxes.indexOf(timeBox) + 1).find((box) => box.getAttribute(TIME_BOX) === 'pending');
@@ -64,16 +67,17 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
     return (
         <Box role="row" aria-label={callsign} sx={{
             display: 'grid',
-            gridTemplateColumns: '24px 44px 84px minmax(0, 1fr) 72px 50px 182px 74px 24px 24px',
+            gridTemplateColumns: '24px 44px 84px minmax(0, 1fr) 72px 46px 104px 74px 24px 24px',
             columnGap: 0.5,
             alignItems: 'center',
             height: 26,
+            fontFamily: 'fontFamily',
             fontSize: 14,
             whiteSpace: 'nowrap',
             borderTop: '1px solid #333',
             backgroundColor: highlighted ? '#5d4037' : undefined,
         }}>
-            <Checkbox size="small" sx={{p: 0,}} checked={selected} onChange={(e) => onSelect(e.target.checked)}
+            <Checkbox size="small" color="warning" sx={{p: 0,}} checked={selected} onChange={(e) => onSelect(e.target.checked)}
                       slotProps={{input: {'aria-label': `Select ${callsign}`}}}/>
             <Box sx={{color: 'cyan', fontWeight: 'bold',}}>{origin}</Box>
             <Box sx={{fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis',}}>{callsign}</Box>
@@ -94,11 +98,11 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
             <Box sx={{color: 'darkgray',}}>{formatZuluDate(initTime, true)}</Box>
             {input ? (
                 <Box sx={{fontWeight: 'bold', fontSize: 13, color: typed ? 'gold' : '#ff5252',}}>
-                    {typed ? getReleaseTimeText(toRelease(typed)) : '?'}
+                    {typed ? getShortTimeText(toRelease(typed)) : '?'}
                 </Box>
             ) : (
                 <Box sx={{fontWeight: 'bold', fontSize: 13, color: isReleaseExpired(request, now) ? '#ff5252' : 'limegreen',}}>
-                    {released && getReleaseTimeText(request)}
+                    {released && getShortTimeText(request)}
                 </Box>
             )}
             <InputBase value={input} onChange={(e) => setInput(e.target.value.toUpperCase())} onKeyDown={handleKeyDown}

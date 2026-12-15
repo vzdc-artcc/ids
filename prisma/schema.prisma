@@ -94,6 +94,9 @@ model Verification {
 model TmuNotice {
   id                    String     @id @default(cuid())
   message               String
+  // The entry that the message was shortened from
+  original              String?
+  expiresAt             DateTime?
   broadcastedFacilities Facility[]
   order                 Int        @default(0)
 }

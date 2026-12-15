@@ -23,7 +23,7 @@ export default function ReleaseAddRow({onAdded}: { onAdded: () => void }) {
         formRef.current?.querySelector('input')?.focus();
     }
 
-    const field = {variant: 'standard', size: 'small', autoComplete: 'off',} as const;
+    const field = {variant: 'standard', color: 'warning', size: 'small', autoComplete: 'off',} as const;
 
     return (
         <Stack component="form" aria-label="Add release request" ref={formRef} action={submit} direction="row" spacing={1}

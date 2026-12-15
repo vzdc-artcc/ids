@@ -33,7 +33,7 @@ export default function FacilityPicker({allIds, value, onChange, label, allowOth
             options={[ALL, ...allIds]}
             value={isAll ? [ALL] : value}
             onChange={(event, picked) => handleChange(picked)}
-            renderInput={(params) => <TextField {...params} variant="standard" label={label}/>}
+            renderInput={(params) => <TextField {...params} variant="standard" color="warning" label={label}/>}
             sx={{flex: 1, minWidth: 0,}}
         />
     );

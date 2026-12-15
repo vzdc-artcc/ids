@@ -4,9 +4,7 @@ import {Box, Button, ButtonBase, Stack, Typography} from "@mui/material";
 import {keyframes} from "@mui/material/styles";
 import {useMessages} from "@/components/Providers/MessagesProvider";
 import {formatZuluDate} from "@/lib/date";
-import type {Message, MessagePriority} from "@/lib/messageStore";
-
-const PRIORITIES: MessagePriority[] = ['high', 'medium', 'low'];
+import {Message, MESSAGE_PRIORITIES, MessagePriority} from "@/lib/messageStore";
 
 // The count is brighter than the lines, because it is text on the dark page.
 const COLORS: Record<MessagePriority, { background: string, text: string, count: string }> = {
@@ -34,7 +32,7 @@ export default function MessageQueue() {
 
     const {messages, acknowledge, acknowledgeAll} = useMessages();
     const pending = messages.filter((message) => !message.acknowledged);
-    const highestPriority = PRIORITIES.find((priority) => pending.some((message) => message.priority === priority));
+    const highestPriority = MESSAGE_PRIORITIES.find((priority) => pending.some((message) => message.priority === priority));
 
     return (
         <Box sx={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',}}>

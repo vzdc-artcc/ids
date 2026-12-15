@@ -4,9 +4,13 @@ import {TmuNotice} from "@/generated/prisma/client";
 import {Box, Grid, Typography} from "@mui/material";
 import {fetchSingleTmu} from "@/actions/tmu";
 import MessageQueue from "@/components/Message/MessageQueue";
+import NoticeText from "@/components/Tmu/NoticeText";
 import {useMessageOnChange} from "@/hooks/useMessageOnChange";
+import {useNow} from "@/hooks/useNow";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
+import {describeNoticeChanges} from "@/lib/messages";
+import {isNoticeExpired, sortNotices} from "@/lib/ntml";
 
 export default function TmuGridItem({facilityId, initialNotices, big}: {
     facilityId: string,
@@ -18,25 +22,28 @@ export default function TmuGridItem({facilityId, initialNotices, big}: {
         initialData: initialNotices,
     });
 
-    useSocketEvent(`${facilityId}-tmu`, refresh);
+    const now = useNow(10 * 1000);
 
-    useMessageOnChange(notices && {notices: notices.map((notice) => notice.message)}, ([{from = [], to = []}]) => {
-        const added = to.some((message) => !from.includes(message));
-        const removed = from.some((message) => !to.includes(message));
-        // Only the order changed.
-        if (!added && !removed) return [];
-
-        return [{text: `TMU NOTICE ${added && removed ? 'CHANGED' : added ? 'ADDED' : 'REMOVED'}`, priority: 'medium'}];
+    useSocketEvent('tmu-notices', (facilityIds: string[]) => {
+        if (facilityIds.includes(facilityId)) refresh();
     });
+
+    useMessageOnChange(
+        notices && Object.fromEntries(notices.map(({id, message, expiresAt}) => [id, {message, expiresAt}])),
+        describeNoticeChanges,
+    );
 
     return (
         <Grid size={big ? 4 : 3} height={250} sx={{border: 1, display: 'flex', flexDirection: 'column',}}>
             <MessageQueue/>
             <Box sx={{flexShrink: 0, maxHeight: '40%', overflowY: 'auto', borderTop: 1,}}>
                 <Typography variant="h6">TMU</Typography>
-                {notices?.map((notice) => (
-                    <Typography key={notice.id} color="orange" fontSize={13}
-                                sx={{overflowWrap: 'anywhere',}}>{notice.message}</Typography>
+                {notices && sortNotices(notices, now).map((notice) => (
+                    <Typography key={notice.id} fontSize={13} title={notice.original || undefined}
+                                color={isNoticeExpired(notice, now) ? 'gray' : 'orange'}
+                                sx={{overflowWrap: 'anywhere', whiteSpace: 'pre-line',}}>
+                        {isNoticeExpired(notice, now) ? `EXPIRED: ${notice.message}` : <NoticeText text={notice.message}/>}
+                    </Typography>
                 ))}
             </Box>
         </Grid>
