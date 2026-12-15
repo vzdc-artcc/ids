@@ -140,7 +140,7 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
             {template ? (
                 <>
                     <Stack key={template.label} direction="row" spacing={1} sx={{mt: 0.5,}}>
-                        {template.fields.map(({name, label, initial = '', options = [], isTime}, index) => (
+                        {template.fields.map(({name, label, initial = '', options = [], isTime, placeholder}, index) => (
                             <Autocomplete
                                 key={name}
                                 freeSolo
@@ -156,7 +156,7 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
                                 }))}
                                 renderInput={(params) => (
                                     <TextField {...params} variant="standard" color="warning" label={label} autoFocus={index === 0}
-                                               placeholder={isTime ? '2330 or +30' : undefined}/>
+                                               placeholder={isTime ? '2330 or +30' : placeholder}/>
                                 )}
                             />
                         ))}

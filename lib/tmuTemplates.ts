@@ -12,6 +12,7 @@ export type TemplateField = {
     /** Takes 2330 or +30. The text gets the zulu time. */
     isTime?: boolean,
     isOptional?: boolean,
+    placeholder?: string,
 }
 
 export type TmuTemplate = {
@@ -29,6 +30,9 @@ export type TmuTemplate = {
 
 const AIRPORT: TemplateField = {name: 'airport', label: 'Airport'};
 const FIX: TemplateField = {name: 'fix', label: 'Fix'};
+// Empty for every airport
+const FROM: TemplateField = {name: 'from', label: 'From', isOptional: true, placeholder: 'ALL'};
+const TO: TemplateField = {...AIRPORT, label: 'To'};
 const UNTIL: TemplateField = {name: 'until', label: 'Until', isTime: true, isOptional: true};
 const REASON: TemplateField = {
     name: 'reason',
@@ -42,7 +46,7 @@ const until = (values: Values) => values.until ? `UNTIL ${values.until}` : 'UNTI
 const groundStop = ({airport}: Values) => `GROUND STOP: NO DEPARTURES TO ${airport}`;
 const departureStop = ({airport}: Values) => `DEPARTURE STOP: NO DEPARTURES FROM ${airport}`;
 const delayProgram = ({airport}: Values) => `GROUND DELAY PROGRAM TO ${airport}`;
-const callForRelease = ({airport}: Values) => `CALL FOR RELEASE: ALL DEPARTURES TO ${airport}`;
+const callForRelease = ({from, airport}: Values) => `CALL FOR RELEASE: ${from || 'ALL'} DEPARTURES TO ${airport}`;
 const milesInTrail = ({airport, fix}: Values) => `${airport} via ${fix}`;
 const fixClosed = ({fix}: Values) => `${fix} CLOSED`;
 const reroute = ({airport}: Values) => `REROUTE: DEPARTURES TO ${airport}`;
@@ -93,16 +97,16 @@ export const TMU_TEMPLATES: TmuTemplate[] = [
     },
     {
         label: 'Call for release',
-        fields: [AIRPORT, UNTIL],
+        fields: [FROM, TO, UNTIL],
         getSubject: callForRelease,
         getText: (values) => `${callForRelease(values)} ${until(values)}, SUBMIT A RELEASE REQUEST`,
         notice: 'post',
     },
     {
         label: 'CFR ended',
-        fields: [AIRPORT],
+        fields: [FROM, TO],
         getSubject: callForRelease,
-        getText: ({airport}) => `RELEASES TO ${airport} NO LONGER REQUIRED`,
+        getText: ({from, airport}) => `RELEASES ${from ? `FROM ${from} ` : ''}TO ${airport} NO LONGER REQUIRED`,
         notice: 'remove',
     },
     {
