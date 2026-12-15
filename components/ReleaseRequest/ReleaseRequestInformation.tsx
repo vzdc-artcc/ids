@@ -62,19 +62,20 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
 
     const deletedByUser = useRef(new Set<string>());
 
+    // Low priority, because this panel already shows the releases.
     useMessageOnChange(data && Object.fromEntries(data.map(({id, callsign, released, releaseTime, condition}) =>
         [id, {callsign, released, releaseTime, condition}])), (changes) => changes.flatMap<NewMessage>(({key, from, to}) => {
         if (from && to) {
             return {
                 text: `${to.callsign} REL ${to.released ? getReleaseTimeText(to) : 'REMOVED'}`,
-                priority: 'high',
+                priority: 'low',
                 sound: 'release_time_update',
             };
         }
         // Nobody has to act on a request that is deleted after its release time.
         const isPast = !!from?.released && !!from.releaseTime && from.releaseTime.getTime() < Date.now();
         if (!from || isPast || deletedByUser.current.has(key)) return [];
-        return {text: `${from.callsign} RELEASE DELETED`, priority: 'high'};
+        return {text: `${from.callsign} RELEASE DELETED`, priority: 'low'};
     }));
 
     const clickDeleteReleaseRequest = async (id: string) => {
