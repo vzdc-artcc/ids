@@ -1,4 +1,4 @@
-export const formatZuluDate = (date: Date, noDate?: boolean) => {
+export const formatZuluDate = (date: Date | string, noDate?: boolean) => {
     const d = new Date(date);
     let month = '' + (d.getUTCMonth() + 1);
     let day = '' + d.getUTCDate();

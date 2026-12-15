@@ -1,44 +1,33 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {Button, CircularProgress, Grid, Typography} from "@mui/material";
-import {BorderingSector, fetchBorderingSectors, RadarSectorWithRadar} from "@/actions/borderingSectors";
-import {socket} from "@/lib/socket";
-import {Radar} from "@/generated/prisma/client";
-import {toast} from "react-toastify";
 import {Refresh} from "@mui/icons-material";
-import {User} from "better-auth";
+import {toast} from "react-toastify";
+import {BorderingSector, fetchBorderingSectors} from "@/actions/borderingSectors";
+import {Radar} from "@/generated/prisma/client";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {useSocketEvent} from "@/hooks/useSocketEvent";
+import type {RadarSectorWithRadar} from "@/types";
 
 interface SectorWithBordering {
     primarySector: RadarSectorWithRadar;
     borderingSectors: BorderingSector[];
 }
 
-export default function RadarBorderingSectorsGridItem({user, radar}: { user: User, radar: Radar, }) {
+export default function RadarBorderingSectorsGridItem({userId, radar, initialSectors}: {
+    userId: string,
+    radar: Radar,
+    initialSectors: BorderingSector[] | null,
+}) {
 
-    const [borderingSectors, setBorderingSectors] = useState<BorderingSector[] | undefined | null>();
+    const {data: borderingSectors, refresh} = useServerQuery(`bordering-${userId}-${radar.id}`, () => fetchBorderingSectors(userId, radar.id), {
+        initialData: initialSectors,
+    });
 
-    useEffect(() => {
-        let isMounted = true;
-
-        fetchBorderingSectors(user, radar).then((data) => {
-            if (isMounted) setBorderingSectors(data);
-        });
-
-        const handleRadarConsolidation = () => {
-            if (!isMounted) return;
-            fetchBorderingSectors(user, radar).then((data) => {
-                if (isMounted) setBorderingSectors(data);
-            });
-            toast.info('Radar consolidations have been updated.  This may or may not include your sectors or bordering sectors.');
-        };
-
-        socket.on('radar-consolidation', handleRadarConsolidation);
-
-        return () => {
-            isMounted = false;
-            socket.off('radar-consolidation', handleRadarConsolidation);
-        };
-    }, [radar, user]);
+    useSocketEvent('radar-consolidation', () => {
+        refresh();
+        toast.info('Radar consolidations have been updated.  This may or may not include your sectors or bordering sectors.');
+    });
 
     const onlineSectorsOpen = borderingSectors?.filter((sector) => sector.status === "open");
     const onlineSectorsConsolidated = borderingSectors?.filter((sector) => sector.status === "consolidated").map((sector) => sector.consolidatedTo);

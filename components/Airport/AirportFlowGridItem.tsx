@@ -1,37 +1,25 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {Airport, AirportRunway} from "@/generated/prisma/client";
 import {Divider, Grid, Stack, Typography} from "@mui/material";
-import {socket} from "@/lib/socket";
 import {toast} from "react-toastify";
+import {useServerState} from "@/hooks/useServerState";
+import {useSocketEvent} from "@/hooks/useSocketEvent";
 
-export default function AirportFlowGridItem({airport, runways, small}: {
+export default function AirportFlowGridItem({airport, runways: serverRunways, small}: {
     airport: Airport,
     runways: AirportRunway[],
     small?: boolean
 }) {
 
-    const [departureRunways, setDepartureRunways] = useState<AirportRunway[]>(runways.filter(runway => runway.inUseDepartureTypes.length > 0));
-    const [arrivalRunways, setArrivalRunways] = useState<AirportRunway[]>(runways.filter(runway => runway.inUseApproachTypes.length > 0));
+    const [runways, setRunways] = useServerState(serverRunways);
+    const departureRunways = runways.filter((runway) => runway.inUseDepartureTypes.length > 0);
+    const arrivalRunways = runways.filter((runway) => runway.inUseApproachTypes.length > 0);
 
-    useEffect(() => {
-        let isMounted = true;
-
-        const handleFlowUpdate = (data: AirportRunway[]) => {
-            if (isMounted) {
-                setDepartureRunways(data.filter(runway => runway.inUseDepartureTypes.length > 0));
-                setArrivalRunways(data.filter(runway => runway.inUseApproachTypes.length > 0));
-                toast.info(`${airport.icao} flow has been updated.`);
-            }
-        };
-
-        socket.on(`${airport.facilityId}-flow`, handleFlowUpdate);
-
-        return () => {
-            isMounted = false;
-            socket.off(`${airport.facilityId}-flow`, handleFlowUpdate);
-        };
-    }, [airport]);
+    useSocketEvent(`${airport.facilityId}-flow`, (updatedRunways: AirportRunway[]) => {
+        setRunways(updatedRunways);
+        toast.info(`${airport.icao} flow has been updated.`);
+    });
 
     if (small) {
         return (

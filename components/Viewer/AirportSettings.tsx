@@ -1,5 +1,5 @@
 'use client';
-import React, {SyntheticEvent, useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {Airport, AirportRunway, FlowPreset, FlowPresetRunway} from "@/generated/prisma/client";
 import {fetchAllAirports, updateFlow, updateLocalSplit, updateNotams, updateVatisFlag} from "@/actions/airport";
 import {
@@ -11,76 +11,70 @@ import {
     Checkbox,
     CircularProgress,
     FormControlLabel,
-    Grid,
     Stack,
     TextField,
     Typography
 } from "@mui/material";
 import {toast} from "react-toastify";
-import {socket} from "@/lib/socket";
 import {fetchFlowPresetsForAirport} from "@/actions/flowPreset";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {joinLines, splitLines} from "@/lib/lines";
+import {socket} from "@/lib/socket";
 
 type AirportWithRunways = Airport & {
     runways: AirportRunway[];
 };
 
 type FlowPresetWithRunways = FlowPreset & {
-    runways: FlowPresetRunwayWithAirportRunway[],
+    runways: FlowPresetRunway[],
 }
 
-type FlowPresetRunwayWithAirportRunway = FlowPresetRunway & {
-    runway: AirportRunway,
-}
+type RunwaySettings = Record<string, { inUseDepartureTypes: string[], inUseApproachTypes: string[] }>;
 
 export default function AirportSettings() {
 
-    const [allAirports, setAllAirports] = useState<AirportWithRunways[]>();
-    const [flowPresets, setFlowPresets] = useState<FlowPresetWithRunways[]>();
+    const {data: airports, refresh} = useServerQuery('all-airports', fetchAllAirports);
+    const [selectedId, setSelectedId] = useState<string>();
+    const selectedAirport = airports?.find((airport) => airport.id === selectedId);
+
+    if (!airports) {
+        return <CircularProgress/>;
+    }
+
+    return (
+        <Stack direction="column" spacing={2} sx={{mx: 2}}>
+            <Card>
+                <CardContent>
+                    <Autocomplete
+                        options={airports}
+                        getOptionLabel={(option) => option.icao}
+                        value={selectedAirport ?? null}
+                        onChange={(event, newValue) => setSelectedId(newValue?.id)}
+                        renderInput={(params) => <TextField {...params} label="Select Airport" variant="outlined"/>}
+                    />
+                    <Button variant="contained" size="small" sx={{mt: 2,}} onClick={() => {
+                        setSelectedId(undefined);
+                        refresh();
+                    }}>Refresh Airports</Button>
+                    <Typography>Use this if airport information is not in sync with what is in the IDS.</Typography>
+                </CardContent>
+            </Card>
+            {/* The key gives every airport its own form state. */}
+            {selectedAirport &&
+                <AirportSettingsForm key={selectedAirport.id} airport={selectedAirport} onSaved={refresh}/>}
+        </Stack>
+    );
+}
+
+function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, onSaved: () => void }) {
+
+    const {data: flowPresets = []} = useServerQuery(`flow-presets-${airport.id}`, () => fetchFlowPresetsForAirport(airport.id));
     const [selectedFlowPreset, setSelectedFlowPreset] = useState<FlowPresetWithRunways | null>(null);
-    const [selectedAirport, setSelectedAirport] = useState<AirportWithRunways | null>(null);
-    const [runwaySettings, setRunwaySettings] = useState<{
-        [key: string]: { inUseDepartureTypes: string[], inUseApproachTypes: string[] }
-    }>(selectedAirport?.runways
-        .reduce((acc, runway) => ({
-            ...acc,
-            [runway.id]: {
-                inUseDepartureTypes: runway.inUseDepartureTypes,
-                inUseApproachTypes: runway.inUseApproachTypes,
-            },
-        }), {}) || {});
-    const [localSplit, setLocalSplit] = useState<string[]>(selectedAirport?.localSplit || []);
-    const [notams, setNotams] = useState<string[]>(selectedAirport?.notams || []);
-
-    useEffect(() => {
-        if (!allAirports) fetchAllAirports().then(setAllAirports);
-    }, [allAirports]);
-
-    useEffect(() => {
-        if (selectedAirport) {
-            fetchFlowPresetsForAirport(selectedAirport.id).then(setFlowPresets);
-        }
-    }, [selectedAirport]);
-
-    const handleAirportChange = (newValue: AirportWithRunways | null) => {
-        setSelectedAirport(newValue);
-        setSelectedFlowPreset(null);
-        if (newValue) {
-            setRunwaySettings(newValue.runways
-                .reduce((acc, runway) => ({
-                    ...acc,
-                    [runway.id]: {
-                        inUseDepartureTypes: runway.inUseDepartureTypes,
-                        inUseApproachTypes: runway.inUseApproachTypes,
-                    },
-                }), {}));
-            setLocalSplit(newValue.localSplit);
-            setNotams(newValue.notams);
-        } else {
-            setRunwaySettings({});
-            setLocalSplit([]);
-            setNotams([]);
-        }
-    };
+    const [runwaySettings, setRunwaySettings] = useState<RunwaySettings>(() => Object.fromEntries(
+        airport.runways.map(({id, inUseDepartureTypes, inUseApproachTypes}) => [id, {inUseDepartureTypes, inUseApproachTypes}])
+    ));
+    const [localSplit, setLocalSplit] = useState(joinLines(airport.localSplit));
+    const [notams, setNotams] = useState(joinLines(airport.notams));
 
     const handleRunwayChange = (runwayId: string, type: 'inUseDepartureTypes' | 'inUseApproachTypes', values: string[]) => {
         setRunwaySettings((prev) => ({
@@ -92,8 +86,20 @@ export default function AirportSettings() {
         }));
     };
 
-    const handleActivate = async () => {
-        const {runways, errors} = await updateFlow(selectedAirport?.icao || '', runwaySettings);
+    const handleFlowPresetChange = (preset: FlowPresetWithRunways | null) => {
+        setSelectedFlowPreset(preset);
+        if (preset) {
+            setRunwaySettings(Object.fromEntries(
+                preset.runways.map(({runwayId, departureTypes, approachTypes}) => [runwayId, {
+                    inUseDepartureTypes: departureTypes,
+                    inUseApproachTypes: approachTypes,
+                }])
+            ));
+        }
+    };
+
+    const saveFlow = async () => {
+        const {runways, errors} = await updateFlow(airport.icao, runwaySettings);
 
         if (errors) {
             toast.error('There was an error updating the flow');
@@ -101,154 +107,109 @@ export default function AirportSettings() {
         }
 
         toast.success('Flow updated successfully');
-        socket.emit(`${selectedAirport?.facilityId}-flow`, runways);
-    }
+        socket.emit(`${airport.facilityId}-flow`, runways);
+        onSaved();
+    };
 
     const saveLocalSplit = async () => {
-        const {airport} = await updateLocalSplit(selectedAirport?.id || '', localSplit.filter(s => s.trim() !== ''));
+        const {airport: updated} = await updateLocalSplit(airport.id, splitLines(localSplit));
 
         toast.success('Local Split updated successfully');
-        socket.emit(`${airport.facilityId}-lcl-split`, airport.localSplit);
-    }
+        socket.emit(`${updated.facilityId}-lcl-split`, updated.localSplit);
+        onSaved();
+    };
 
     const saveNotams = async () => {
-        const {airport} = await updateNotams(selectedAirport?.id || '', notams.filter(n => n.trim() !== ''));
+        const {airport: updated} = await updateNotams(airport.id, splitLines(notams));
 
         toast.success('NOTAMs updated successfully');
-        socket.emit(`${airport.facilityId}-notam`, airport.notams);
-    }
-
-    const handleLocalSplitChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setLocalSplit(event.target.value.split('\n'));
+        socket.emit(`${updated.facilityId}-notam`, updated.notams);
+        onSaved();
     };
 
-    const handleNotamsChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setNotams(event.target.value.split('\n'));
+    const handleVatisChange = async (disabled: boolean) => {
+        await updateVatisFlag(airport.icao, disabled);
+
+        toast.success('Changed ATIS mode successfully');
+        socket.emit(`${airport.icao}-vatis-integration`, !disabled);
+        onSaved();
     };
-
-    if (!allAirports) {
-        return <CircularProgress/>;
-    }
-
-    const handleFlowPresetChange = (newFlow: FlowPresetWithRunways | null) => {
-        if (newFlow) {
-            const newRunwaySettings = newFlow.runways.reduce((acc, runway) => ({
-                ...acc,
-                [runway.runwayId]: {
-                    inUseDepartureTypes: runway.departureTypes,
-                    inUseApproachTypes: runway.approachTypes,
-                },
-            }), {});
-            setRunwaySettings(newRunwaySettings);
-        }
-        setSelectedFlowPreset(newFlow);
-    }
-
-    const handleVatisChange = (e: SyntheticEvent, checked: boolean) => {
-        if (!selectedAirport) return;
-        updateVatisFlag(selectedAirport.icao, checked).then(() => {
-            toast.success('Changed ATIS mode successfully');
-            socket.emit(`${selectedAirport.icao}-vatis-integration`, !checked);
-        });
-    }
 
     return (
-        <Stack direction="column" spacing={2} sx={{mx: 2}}>
+        <>
             <Card>
                 <CardContent>
-                    <Autocomplete
-                        options={allAirports}
-                        getOptionLabel={(option) => option.icao}
-                        value={selectedAirport}
-                        onChange={(event, newValue) => handleAirportChange(newValue)}
-                        renderInput={(params) => <TextField {...params} label="Select Airport" variant="outlined"/>}
-                    />
-                    <Button variant="contained" size="small" sx={{mt: 2,}} onClick={() => {
-                        setSelectedAirport(null);
-                        setAllAirports(undefined);
-                    }}>Refresh Airports</Button>
-                    <Typography>Use this if airport information is not in sync with what is in the IDS.</Typography>
+                    <Typography variant="h6" gutterBottom>{airport.icao} Settings</Typography>
+                    <Stack direction="column" spacing={2}>
+                        <FormControlLabel
+                            control={<Checkbox defaultChecked={airport.disableAutoAtis} name="disableAutoAtis"/>}
+                            label="Disable vATIS Sync?"
+                            onChange={(event, checked) => handleVatisChange(checked)}/>
+                        <Autocomplete
+                            options={flowPresets}
+                            value={selectedFlowPreset}
+                            getOptionLabel={(option) => option.presetName}
+                            onChange={(event, newValue) => handleFlowPresetChange(newValue)}
+                            renderInput={(params) => <TextField {...params}
+                                                                label={'Select flow preset'}
+                                                                variant="filled"/>}
+                        />
+                        {airport.runways.map((runway) => (
+                            <Stack key={runway.id} direction="column" spacing={1}>
+                                <Typography variant="subtitle2">Runway {runway.runwayIdentifier}</Typography>
+                                <Autocomplete
+                                    multiple
+                                    options={runway.availableDepartureTypes}
+                                    value={runwaySettings[runway.id]?.inUseDepartureTypes || []}
+                                    onChange={(event, newValue) => handleRunwayChange(runway.id, 'inUseDepartureTypes', newValue)}
+                                    renderInput={(params) => <TextField {...params}
+                                                                        label={`Select RW${runway.runwayIdentifier} Departure Types`}
+                                                                        variant="outlined"/>}
+                                />
+                                <Autocomplete
+                                    multiple
+                                    options={runway.availableApproachTypes}
+                                    value={runwaySettings[runway.id]?.inUseApproachTypes || []}
+                                    onChange={(event, newValue) => handleRunwayChange(runway.id, 'inUseApproachTypes', newValue)}
+                                    renderInput={(params) => <TextField {...params}
+                                                                        label={`Select RW${runway.runwayIdentifier} Approach Types`}
+                                                                        variant="outlined"/>}
+                                />
+                            </Stack>
+                        ))}
+                        <Box>
+                            <Button variant="contained" onClick={saveFlow}>Save Flow</Button>
+                        </Box>
+                    </Stack>
                 </CardContent>
             </Card>
-            {selectedAirport && (
-                <>
-                    <Card>
-                        <CardContent>
-                            <Typography variant="h6" gutterBottom>{selectedAirport.icao} Settings</Typography>
-                            <Stack direction="column" spacing={2}>
-                                <Grid size={{xs: 2}}>
-                                    <FormControlLabel
-                                        control={<Checkbox defaultChecked={selectedAirport.disableAutoAtis}
-                                                           name="disableAutoAtis"/>}
-                                        label="Disable vATIS Sync?" onChange={handleVatisChange}/>
-                                </Grid>
-                                <Autocomplete
-                                    options={flowPresets || []}
-                                    value={selectedFlowPreset}
-                                    getOptionLabel={(option) => option.presetName}
-                                    onChange={(event, newValue) => handleFlowPresetChange(newValue)}
-                                    renderInput={(params) => <TextField {...params}
-                                                                        label={'Select flow preset'}
-                                                                        variant="filled"/>}
-                                />
-                                {selectedAirport.runways.map((runway) => (
-                                    <Stack key={runway.id} direction="column" spacing={1}>
-                                        <Typography variant="subtitle2">Runway {runway.runwayIdentifier}</Typography>
-                                        <Autocomplete
-                                            multiple
-                                            options={runway.availableDepartureTypes}
-                                            value={runwaySettings[runway.id]?.inUseDepartureTypes || []}
-                                            onChange={(event, newValue) => handleRunwayChange(runway.id, 'inUseDepartureTypes', newValue)}
-                                            renderInput={(params) => <TextField {...params}
-                                                                                label={`Select RW${runway.runwayIdentifier} Departure Types`}
-                                                                                variant="outlined"/>}
-                                        />
-                                        <Autocomplete
-                                            multiple
-                                            options={runway.availableApproachTypes}
-                                            value={runwaySettings[runway.id]?.inUseApproachTypes || []}
-                                            onChange={(event, newValue) => handleRunwayChange(runway.id, 'inUseApproachTypes', newValue)}
-                                            renderInput={(params) => <TextField {...params}
-                                                                                label={`Select RW${runway.runwayIdentifier} Approach Types`}
-                                                                                variant="outlined"/>}
-                                        />
-                                    </Stack>
-                                ))}
-                                <Box>
-                                    <Button variant="contained" onClick={handleActivate}>Save Flow</Button>
-                                </Box>
-                            </Stack>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent>
-                            <Typography variant="h6" gutterBottom>{selectedAirport.icao} Information</Typography>
-                            <TextField
-                                label="Local Split"
-                                placeholder="Separate each entry with a new line"
-                                variant="outlined"
-                                value={localSplit.join('\n')}
-                                onChange={handleLocalSplitChange}
-                                fullWidth
-                                multiline
-                                sx={{mb: 1,}}
-                            />
-                            <Button variant="contained" onClick={saveLocalSplit} sx={{mb: 2,}}>Save Local Split</Button>
-                            <TextField
-                                label="NOTAMs"
-                                placeholder="Separate each NOTAM with a new line"
-                                variant="outlined"
-                                value={notams.join('\n')}
-                                onChange={handleNotamsChange}
-                                fullWidth
-                                multiline
-                                sx={{mb: 1,}}
-                            />
-                            <Button variant="contained" onClick={saveNotams}>Save NOTAMs</Button>
-                        </CardContent>
-                    </Card>
-                </>
-            )}
-        </Stack>
+            <Card>
+                <CardContent>
+                    <Typography variant="h6" gutterBottom>{airport.icao} Information</Typography>
+                    <TextField
+                        label="Local Split"
+                        placeholder="Separate each entry with a new line"
+                        variant="outlined"
+                        value={localSplit}
+                        onChange={(e) => setLocalSplit(e.target.value)}
+                        fullWidth
+                        multiline
+                        sx={{mb: 1,}}
+                    />
+                    <Button variant="contained" onClick={saveLocalSplit} sx={{mb: 2,}}>Save Local Split</Button>
+                    <TextField
+                        label="NOTAMs"
+                        placeholder="Separate each NOTAM with a new line"
+                        variant="outlined"
+                        value={notams}
+                        onChange={(e) => setNotams(e.target.value)}
+                        fullWidth
+                        multiline
+                        sx={{mb: 1,}}
+                    />
+                    <Button variant="contained" onClick={saveNotams}>Save NOTAMs</Button>
+                </CardContent>
+            </Card>
+        </>
     );
 }

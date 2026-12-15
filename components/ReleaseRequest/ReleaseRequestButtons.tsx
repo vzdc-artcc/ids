@@ -1,19 +1,32 @@
 'use client';
 import React from 'react';
-import {ReleaseRequestWithAll} from "@/components/ReleaseRequest/ReleaseRequestViewer";
 import {Button, ButtonGroup, Stack} from "@mui/material";
 import {deleteReleaseRequest, removeReleaseTime, setReleaseTime} from "@/actions/release";
 import {socket} from "@/lib/socket";
 import {toast} from "react-toastify";
 import {Delete} from "@mui/icons-material";
+import {ReleaseRequestWithUser} from "@/types";
 
-export default function ReleaseRequestButtons({releaseRequest}: { releaseRequest: ReleaseRequestWithAll }) {
+type ReleaseMode = 'window' | 'before' | 'after';
+
+/** The next time it is HHMM zulu, or null if the input is not a time. */
+const parseZuluTime = (input: string): Date | null => {
+    const match = input.trim().match(/^([01]\d|2[0-3]):?([0-5]\d)Z?$/i);
+    if (!match) return null;
+
+    const date = new Date();
+    date.setUTCHours(Number(match[1]), Number(match[2]), 0, 0);
+    if (date.getTime() < Date.now()) {
+        date.setUTCDate(date.getUTCDate() + 1);
+    }
+    return date;
+}
+
+export default function ReleaseRequestButtons({releaseRequest}: { releaseRequest: ReleaseRequestWithUser }) {
 
     const onDeleteReleaseRequest = async () => {
-        const r = await deleteReleaseRequest(releaseRequest.id);
-
-        if (r) {
-            socket.emit('delete-release-request', r.id);
+        if (await deleteReleaseRequest(releaseRequest.id)) {
+            socket.emit('delete-release-request', releaseRequest.id);
         }
     }
 
@@ -21,7 +34,7 @@ export default function ReleaseRequestButtons({releaseRequest}: { releaseRequest
         toast.info(`Requested by ${releaseRequest.initFacility} - ${releaseRequest.startedBy.firstName} ${releaseRequest.startedBy.lastName} (${releaseRequest.startedBy.cid})`)
     }
 
-    const updateReleaseTime = async (mode: 'window' | 'before' | 'after', time?: Date,) => {
+    const updateReleaseTime = async (mode: ReleaseMode, time?: Date) => {
         const r = await setReleaseTime(releaseRequest.id, mode, time);
 
         socket.emit('refresh-release', r);
@@ -33,6 +46,25 @@ export default function ReleaseRequestButtons({releaseRequest}: { releaseRequest
         socket.emit('refresh-release', r);
     }
 
+    const promptForTime = async (message: string, mode: ReleaseMode) => {
+        const input = prompt(message);
+        if (!input) return;
+
+        const time = parseZuluTime(input);
+        if (!time) {
+            toast.error(`"${input}" is not a valid ZULU time.`);
+            return;
+        }
+        await updateReleaseTime(mode, time);
+    }
+
+    const promptForMinutes = async (message: string, mode: ReleaseMode) => {
+        const minutes = Number(prompt(message));
+        if (minutes > 0) {
+            await updateReleaseTime(mode, new Date(Date.now() + 1000 * 60 * minutes));
+        }
+    }
+
     return (
         <Stack direction="column" alignItems="flex-end">
             <ButtonGroup variant="outlined" size="small">
@@ -40,7 +72,7 @@ export default function ReleaseRequestButtons({releaseRequest}: { releaseRequest
                 <Button color="success" onClick={() => updateReleaseTime('window', new Date())}
                         sx={{width: 50,}}>NOW</Button>
                 <Button color="success"
-                        onClick={() => updateReleaseTime('window', new Date((new Date()).getTime() + 1000 * 60 * 5))}
+                        onClick={() => updateReleaseTime('window', new Date(Date.now() + 1000 * 60 * 5))}
                         sx={{width: 50,}}>N+5</Button>
 
                 <Button color="info" onClick={onInfo} sx={{width: 50,}}>{releaseRequest.initFacility}</Button>
@@ -49,65 +81,18 @@ export default function ReleaseRequestButtons({releaseRequest}: { releaseRequest
                     fontSize="small"/></Button>
             </ButtonGroup>
             <ButtonGroup variant="outlined" size="small">
-                <Button color="secondary" onClick={async () => {
-                    const m = prompt("Enter ZULU time (Ex. 2300):");
-                    if (m) {
-                        // convert zulu tieme to date object
-                        // if the time is before now, set it to tomorrow
-                        const now = new Date();
-                        const zuluHour = Number(m.slice(0, 2));
-                        const zuluMinute = Number(m.slice(2, 4));
-                        let zuluDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), zuluHour, zuluMinute, 0));
-                        if (zuluDate.getTime() < now.getTime()) {
-                            zuluDate = new Date(zuluDate.getTime() + 1000 * 60 * 60 * 24);
-                        }
-                        await updateReleaseTime('window', zuluDate);
-                    }
-                }} sx={{width: 50,}}>TIME</Button>
-                <Button color="secondary" onClick={async () => {
-                    const m = prompt("Release BEFORE ZULU time (Ex. 2300):");
-                    if (m) {
-                        const now = new Date();
-                        const zuluHour = Number(m.slice(0, 2));
-                        const zuluMinute = Number(m.slice(2, 4));
-                        let zuluDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), zuluHour, zuluMinute, 0));
-                        if (zuluDate.getTime() < now.getTime()) {
-                            zuluDate = new Date(zuluDate.getTime() + 1000 * 60 * 60 * 24);
-                        }
-                        await updateReleaseTime('before', zuluDate);
-                    }
-                }} sx={{width: 50,}}>TB</Button>
-                <Button color="secondary" onClick={async () => {
-                    const m = prompt("Release AFTER ZULU time (Ex. 2300):");
-                    if (m) {
-                        const now = new Date();
-                        const zuluHour = Number(m.slice(0, 2));
-                        const zuluMinute = Number(m.slice(2, 4));
-                        let zuluDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), zuluHour, zuluMinute, 0));
-                        if (zuluDate.getTime() < now.getTime()) {
-                            zuluDate = new Date(zuluDate.getTime() + 1000 * 60 * 60 * 24);
-                        }
-                        await updateReleaseTime('after', zuluDate);
-                    }
-                }} sx={{width: 50,}}>TA</Button>
-                <Button color="warning" onClick={async () => {
-                    const m = Number(prompt("Released X minutes from NOW:"));
-                    if (m > 0) {
-                        await updateReleaseTime('window', new Date((new Date()).getTime() + 1000*60*m));
-                    }
-                }} sx={{width: 50,}}>MINS</Button>
-                <Button color="warning" onClick={async () => {
-                    const m = Number(prompt("Released before X minutes from NOW:"));
-                    if (m > 0) {
-                        await updateReleaseTime('before', new Date((new Date()).getTime() + 1000*60*m));
-                    }
-                }} sx={{width: 50,}}>MB</Button>
-                <Button color="warning" onClick={async () => {
-                    const m = Number(prompt("Released after X minutes from NOW:"));
-                    if (m > 0) {
-                        await updateReleaseTime('after', new Date((new Date()).getTime() + 1000*60*m));
-                    }
-                }} sx={{width: 50,}}>MA</Button>
+                <Button color="secondary" sx={{width: 50,}}
+                        onClick={() => promptForTime("Enter ZULU time (Ex. 2300):", 'window')}>TIME</Button>
+                <Button color="secondary" sx={{width: 50,}}
+                        onClick={() => promptForTime("Release BEFORE ZULU time (Ex. 2300):", 'before')}>TB</Button>
+                <Button color="secondary" sx={{width: 50,}}
+                        onClick={() => promptForTime("Release AFTER ZULU time (Ex. 2300):", 'after')}>TA</Button>
+                <Button color="warning" sx={{width: 50,}}
+                        onClick={() => promptForMinutes("Released X minutes from NOW:", 'window')}>MINS</Button>
+                <Button color="warning" sx={{width: 50,}}
+                        onClick={() => promptForMinutes("Released before X minutes from NOW:", 'before')}>MB</Button>
+                <Button color="warning" sx={{width: 50,}}
+                        onClick={() => promptForMinutes("Released after X minutes from NOW:", 'after')}>MA</Button>
             </ButtonGroup>
         </Stack>
     );

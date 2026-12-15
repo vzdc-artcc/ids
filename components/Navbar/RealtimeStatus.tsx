@@ -1,30 +1,16 @@
 'use client';
-import {socket} from "@/lib/socket";
+import React from 'react';
 import {Box, Typography} from "@mui/material";
-import React, {useEffect, useState} from 'react';
+import {useRealtimeConnected} from "@/components/Providers/RealtimeProvider";
 
-function RealtimeStatus() {
-    const [isConnected, setIsConnected] = useState(socket.connected);
+export default function RealtimeStatus() {
 
-    useEffect(() => {
-        const onConnect = () => setIsConnected(true);
-        const onDisconnect = () => setIsConnected(false);
-
-        socket.on('connect', onConnect);
-        socket.on('disconnect', onDisconnect);
-
-        return () => {
-            socket.off('connect', onConnect);
-            socket.off('disconnect', onDisconnect);
-        };
-    }, []);
+    const connected = useRealtimeConnected();
 
     return (
         <Box sx={{ml: 4, p: 0.5, border: 1,}}>
-            <Typography color={isConnected ? 'limegreen' : 'red'}
-                        sx={{textDecoration: !isConnected ? 'line-through' : 'none',}}>IDS REALTIME DATA</Typography>
+            <Typography color={connected ? 'limegreen' : 'red'}
+                        sx={{textDecoration: connected ? 'none' : 'line-through',}}>IDS REALTIME DATA</Typography>
         </Box>
     );
 }
-
-export default RealtimeStatus;

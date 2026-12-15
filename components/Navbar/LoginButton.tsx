@@ -1,16 +1,8 @@
 'use client';
 import React from 'react';
 import {Button} from "@mui/material";
-import {createAuthClient} from "better-auth/react";
-import {genericOAuthClient} from "better-auth/client/plugins";
 import {usePathname} from "next/navigation";
-import {useRouter} from "next/navigation";
-
-const authClient = createAuthClient({
-    plugins: [
-        genericOAuthClient(),
-    ],
-});
+import {authClient} from "@/lib/authClient";
 
 function LoginButton() {
     const pathname = usePathname();

@@ -35,10 +35,15 @@ export type AlertAircraft = Aircraft & {
     conflict_level: 'YELLOW' | 'RED';
 }
 
+export type ConflictAlert = Pick<AlertAircraft, 'callsign' | 'conflict_level' | 'conflict_time_minutes_ahead'>;
+
 export type ConflictProbingResponse = {
     alerts: AlertAircraft[];
     non_alerts: Aircraft[];
     timestamp: number;
 }
 
-export type ConflictProbingConfigResponse = Record<string, any>;
+export type ConflictProbingConfigResponse = Record<string, unknown> & {
+    BOTTOM_LEFT_LIMIT: [number, number],
+    TOP_RIGHT_LIMIT: [number, number],
+};

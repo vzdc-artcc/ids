@@ -9,7 +9,8 @@ export type SectorStatus = {
     open: boolean,
 }
 
-export const getAirportRelatedConsolidations = async (icao: string) => {
+/** The status of every sector of the airport's primary radar, or null if the airport has no primary radar. */
+export const getAirportRelatedConsolidations = async (icao: string): Promise<SectorStatus[] | null> => {
 
     const primaryRadar = await prisma.radar.findFirst({
         where: {
@@ -24,64 +25,25 @@ export const getAirportRelatedConsolidations = async (icao: string) => {
                 orderBy: {
                     identifier: 'asc',
                 },
+                include: {
+                    primarySectors: true,
+                    secondarySectors: {
+                        include: {
+                            primarySector: true,
+                        },
+                    },
+                },
             },
         },
     });
 
     if (!primaryRadar) {
-        return [];
+        return null;
     }
 
-    const sectors = primaryRadar.sectors;
-
-    const consolidations: SectorStatus[] = [];
-
-    for (const sector of sectors) {
-
-        const consolidationForSector = await prisma.radarConsolidation.findFirst({
-            where: {
-                OR: [
-                    {
-                        primarySectorId: sector.id,
-                    },
-                    {
-                        secondarySectors: {
-                            some: {
-                                id: sector.id,
-                            },
-                        },
-                    },
-                ],
-            },
-            include: {
-                primarySector: true,
-            },
-        });
-
-        if (!consolidationForSector) {
-            consolidations.push({
-                sector,
-                consolidatedTo: null,
-                open: false,
-            });
-            continue;
-        }
-
-        if (consolidationForSector.primarySectorId === sector.id) {
-            consolidations.push({
-                sector,
-                consolidatedTo: null,
-                open: true,
-            });
-            continue;
-        }
-
-        consolidations.push({
-            sector,
-            consolidatedTo: consolidationForSector.primarySector,
-            open: false,
-        });
-    }
-
-    return consolidations;
+    return primaryRadar.sectors.map(({primarySectors: ownConsolidation, secondarySectors: consolidations, ...sector}) => ({
+        sector,
+        consolidatedTo: ownConsolidation ? null : consolidations[0]?.primarySector ?? null,
+        open: !!ownConsolidation,
+    }));
 }

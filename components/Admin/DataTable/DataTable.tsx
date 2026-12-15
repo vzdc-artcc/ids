@@ -1,5 +1,5 @@
 'use client';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {createContext, useContext, useEffect, useMemo, useState} from 'react';
 import {
     DataGrid,
     getGridStringOperators,
@@ -12,7 +12,12 @@ import {
 } from "@mui/x-data-grid";
 import {toast} from "react-toastify";
 import {Box} from "@mui/material";
-import {useRouter, useSearchParams} from "next/navigation";
+import {useSearchParams} from "next/navigation";
+
+const ReloadContext = createContext<() => void>(() => {});
+
+/** Reloads the rows of the surrounding DataTable, e.g. after one of them was deleted. */
+export const useReloadTable = () => useContext(ReloadContext);
 
 export const equalsOnlyFilterOperator = getGridStringOperators().filter((operator) => operator.value === 'equals');
 export const containsOnlyFilterOperator = getGridStringOperators().filter((operator) => operator.value === 'contains');
@@ -40,7 +45,6 @@ export default function DataTable<T>(
 ) {
 
     const searchParams = useSearchParams();
-    const router = useRouter();
 
     // Compute initial values from URL params using useMemo to avoid re-computation
     const initialPaginationFromUrl = useMemo(() => {
@@ -75,13 +79,16 @@ export default function DataTable<T>(
     const [filter, setFilter] = useState<GridFilterItem | undefined>(initialFilterFromUrl);
     const [sortModel, setSortModel] = useState<GridSortModel>(initialSortFromUrl);
 
-    const updateQueryParams = useCallback((params: Record<string, string>) => {
+    const [version, setVersion] = useState(0);
+
+    const updateQueryParams = (params: Record<string, string>) => {
         const newParams = new URLSearchParams(searchParams.toString());
         Object.entries(params).forEach(([key, value]) => {
             newParams.set(key, value);
         });
-        router.push(`?${newParams.toString()}`);
-    }, [router, searchParams]);
+        // The server does not read these parameters, so do not render the page again.
+        window.history.pushState(null, '', `?${newParams.toString()}`);
+    };
 
     useEffect(() => {
         let ignore = false;
@@ -102,7 +109,7 @@ export default function DataTable<T>(
         return () => {
             ignore = true;
         };
-    }, [fetchData, filter, pagination, sortModel]);
+    }, [fetchData, filter, pagination, sortModel, version]);
 
 
     const handleFilterChange = (newFilters: GridFilterModel) => {
@@ -139,29 +146,31 @@ export default function DataTable<T>(
     };
 
     return (
-        <Box sx={{boxSizing: 'border-box', width: '100%',}}>
-            <DataGrid
-                sx={{mt: 2,}}
-                loading={!data}
-                rows={data || []}
-                autoHeight
-                columns={columns}
-                pagination
-                paginationMode="server"
-                filterMode="server"
-                sortingMode="server"
-                paginationModel={pagination}
-                rowCount={rowCount}
-                onPaginationModelChange={handlePaginationModelChange}
-                onFilterModelChange={handleFilterChange}
-                sortModel={sortModel}
-                onSortModelChange={handleSortChange}
-                pageSizeOptions={pageSizeOptions}
-                slots={{
-                    toolbar: GridToolbar,
-                }}
-                disableRowSelectionOnClick
-            />
-        </Box>
+        <ReloadContext value={() => setVersion((v) => v + 1)}>
+            <Box sx={{boxSizing: 'border-box', width: '100%',}}>
+                <DataGrid
+                    sx={{mt: 2,}}
+                    loading={!data}
+                    rows={data || []}
+                    autoHeight
+                    columns={columns}
+                    pagination
+                    paginationMode="server"
+                    filterMode="server"
+                    sortingMode="server"
+                    paginationModel={pagination}
+                    rowCount={rowCount}
+                    onPaginationModelChange={handlePaginationModelChange}
+                    onFilterModelChange={handleFilterChange}
+                    sortModel={sortModel}
+                    onSortModelChange={handleSortChange}
+                    pageSizeOptions={pageSizeOptions}
+                    slots={{
+                        toolbar: GridToolbar,
+                    }}
+                    disableRowSelectionOnClick
+                />
+            </Box>
+        </ReloadContext>
     );
 }

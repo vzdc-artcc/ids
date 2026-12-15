@@ -1,201 +1,96 @@
 'use client'
-import React, {useCallback, useEffect, useState} from 'react';
-import {ReleaseRequestWithAll as ReleaseRequestWithAllBasic} from "@/components/ReleaseRequest/ReleaseRequestViewer";
-import {socket} from "@/lib/socket";
-import {deleteReleaseRequest, fetchReleaseRequestsFiltered, notifyNewReleaseStatus} from "@/actions/release";
+import React, {useState} from 'react';
 import {
     Button,
-    Dialog, DialogActions,
+    Dialog,
+    DialogActions,
     DialogContent,
     DialogTitle,
     FormControl,
     Grid,
     IconButton,
-    InputLabel, MenuItem, Select, TextField,
+    InputLabel,
+    MenuItem,
+    Select,
+    TextField,
     Tooltip,
     Typography
 } from "@mui/material";
-import {formatZuluDate} from "@/lib/date";
-import {toast} from "react-toastify";
 import {RemoveCircleOutline} from "@mui/icons-material";
-import {shouldKeepReleaseRequest} from "@/lib/releaseRequest";
 import Form from "next/form";
-import {ReleaseRequestAircraftState} from "@/types";
+import {toast} from "react-toastify";
+import {deleteReleaseRequest, fetchReleaseRequestsFiltered, notifyNewReleaseStatus} from "@/actions/release";
+import FormSaveButton from "@/components/Admin/Form/FormSaveButton";
+import {useNow} from "@/hooks/useNow";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {useSocketEvent} from "@/hooks/useSocketEvent";
+import {formatZuluDate} from "@/lib/date";
+import {
+    compareByStatus,
+    ReleaseRequestWithStatus,
+    ReleaseStatus,
+    shouldKeepReleaseRequest,
+    withStatus
+} from "@/lib/releaseRequest";
+import {socket} from "@/lib/socket";
+import {playSound} from "@/lib/sound";
+import {AIRCRAFT_STATES, QueuedReleaseRequest, ReleaseRequestWithUser} from "@/types";
 
-type ReleaseRequestWithAll = ReleaseRequestWithAllBasic & {
-    queuePosition: number;
-}
+export default function ReleaseRequestInformation({facility, cid, initialRequests}: {
+    facility: string,
+    cid: string,
+    initialRequests: QueuedReleaseRequest[],
+}) {
 
-type ReleaseRequestWithStatus = ReleaseRequestWithAll & {
-    status: 'PENDING' | 'SOON' | 'ACTIVE' | 'EXPIRED';
-    lowerDate?: Date;
-    upperDate?: Date;
-}
-
-const calculateStatus = (rr: ReleaseRequestWithAll): ReleaseRequestWithStatus => {
-    const lowerDate = rr.releaseTime ? new Date(rr.releaseTime.getTime() - 1000 * 60) : undefined;
-    const upperDate = rr.releaseTime ? new Date(rr.releaseTime.getTime() + 1000 * 60 * 2) : undefined;
-
-    let status: 'PENDING' | 'SOON' | 'ACTIVE' | 'EXPIRED' = 'PENDING';
-    const now = new Date();
-
-    if (rr.released && rr.releaseTime && lowerDate && upperDate) {
-        if ((rr.condition === 'window' && now.getTime() < lowerDate.getTime())
-            || (rr.condition === 'after' && now.getTime() < rr.releaseTime.getTime())) {
-            status = 'SOON';
-        } else if (
-            (rr.condition === 'window' && lowerDate.getTime() <= now.getTime() && now.getTime() <= upperDate.getTime())
-            || (rr.condition === 'after' && now.getTime() >= rr.releaseTime.getTime())
-            || (rr.condition === 'before' && now.getTime() <= rr.releaseTime.getTime())) {
-            status = 'ACTIVE';
-        } else {
-            status = 'EXPIRED';
-        }
-    } else if (rr.released) {
-        status = 'ACTIVE';
-    }
-
-    return { ...rr, status, lowerDate, upperDate };
-};
-
-export default function ReleaseRequestInformation({ facility, cid }: { facility: string, cid: string }) {
-
-    const [releaseRequests, setReleaseRequestsStates] = useState<ReleaseRequestWithStatus[]>();
+    const now = useNow(5000);
+    const {data, refresh} = useServerQuery(`releases-${facility}-${cid}`, () => fetchReleaseRequestsFiltered(cid, facility), {
+        initialData: initialRequests,
+    });
     const [updateReleaseRequest, setUpdateReleaseRequest] = useState<ReleaseRequestWithStatus>();
 
-    const setReleaseRequestsWithStatus = useCallback((releaseRequests: ReleaseRequestWithAll[]) => {
-        setReleaseRequestsStates(
-            releaseRequests.filter(shouldKeepReleaseRequest).map(calculateStatus)
-        );
-    }, []);
+    const releaseRequests = now === null ? [] : (data || [])
+        .filter((rr) => shouldKeepReleaseRequest(rr, now))
+        .map((rr) => withStatus(rr, now))
+        .sort(compareByStatus);
 
-    const playNewReleaseTime = async () => {
-        const audio = new Audio(`/sound/release_time_update.mp3`);
-        await audio.play();
-    }
+    const isRelevant = (rr: ReleaseRequestWithUser) => rr.startedBy.cid === cid || rr.initFacility === facility;
 
-    useEffect(() => {
-        let isMounted = true;
+    // Any request can change the queue positions of ours.
+    useSocketEvent('new-release-request', refresh);
+    useSocketEvent('delete-release-request', refresh);
+    useSocketEvent('refresh-release-status', refresh);
+    useSocketEvent('refresh-release', (rr: ReleaseRequestWithUser) => {
+        refresh();
+        if (!isRelevant(rr)) return;
 
-        const handleNewRelease = () => {
-            if (!isMounted) return;
-            fetchReleaseRequestsFiltered(cid, facility).then((data) => {
-                if (isMounted) setReleaseRequestsWithStatus(data);
-            });
-        };
-
-        const handleRefreshReleaseWithNotification = (rr: ReleaseRequestWithStatus) => {
-            if (!isMounted) return;
-            if (rr.startedBy.cid !== cid && rr.initFacility !== facility) return;
-
-            fetchReleaseRequestsFiltered(cid, facility).then((data) => {
-                if (isMounted) setReleaseRequestsWithStatus(data);
-            });
-
-            toast.info(`Release time for ${rr.callsign} updated to ${rr.released ? (rr.releaseTime ?  formatZuluDate(rr.releaseTime as Date, true) : 'ANY') : 'NONE'}. `, {
-                autoClose: 60 * 1000,
-                closeOnClick: true,
-                theme: "colored",
-            });
-            playNewReleaseTime().then();
-        };
-
-        const handleRefreshReleaseStatusOnly = (rr: ReleaseRequestWithStatus) => {
-            if (!isMounted) return;
-            if (rr.startedBy.cid !== cid && rr.initFacility !== facility) return;
-
-            fetchReleaseRequestsFiltered(cid, facility).then((data) => {
-                if (isMounted) setReleaseRequestsWithStatus(data);
-            });
-        };
-
-        const handleDeleteRelease = () => {
-            if (!isMounted) return;
-            fetchReleaseRequestsFiltered(cid, facility).then((data) => {
-                if (isMounted) setReleaseRequestsWithStatus(data);
-            });
-        };
-
-        socket.on('new-release-request', handleNewRelease);
-        socket.on('refresh-release', handleRefreshReleaseWithNotification);
-        socket.on('refresh-release-status', handleRefreshReleaseStatusOnly);
-        socket.on('delete-release-request', handleDeleteRelease);
-
-        return () => {
-            isMounted = false;
-            socket.off('new-release-request', handleNewRelease);
-            socket.off('refresh-release', handleRefreshReleaseWithNotification);
-            socket.off('refresh-release-status', handleRefreshReleaseStatusOnly);
-            socket.off('delete-release-request', handleDeleteRelease);
-        };
-    }, [cid, facility, setReleaseRequestsWithStatus]);
-
-    useEffect(() => {
-        let isMounted = true;
-        fetchReleaseRequestsFiltered(cid, facility).then((data) => {
-            if (isMounted) setReleaseRequestsWithStatus(data);
+        toast.info(`Release time for ${rr.callsign} updated to ${rr.released ? (rr.releaseTime ? formatZuluDate(rr.releaseTime, true) : 'ANY') : 'NONE'}. `, {
+            autoClose: 60 * 1000,
+            closeOnClick: true,
+            theme: "colored",
         });
-        return () => {
-            isMounted = false;
-        };
-    }, [cid, facility, setReleaseRequestsWithStatus]);
-
-    useEffect(() => {
-        const intervalId = setInterval(() => {
-            setReleaseRequestsStates((prev) => {
-                if (!prev) return prev;
-                // Re-calculate statuses based on current time
-                return prev.filter(shouldKeepReleaseRequest).map(calculateStatus);
-            });
-        }, 5 * 1000);
-
-        return () => clearInterval(intervalId);
-    }, []);
-
+        playSound('release_time_update');
+    });
 
     const clickDeleteReleaseRequest = async (id: string) => {
-        const rr = await deleteReleaseRequest(id);
-        if (! rr) return;
-        socket.emit('delete-release-request', rr.id);
+        if (await deleteReleaseRequest(id)) {
+            socket.emit('delete-release-request', id);
+        }
+    }
+
+    const submitNewStatus = async (formData: FormData) => {
+        if (!updateReleaseRequest) return;
+
+        const updated = await notifyNewReleaseStatus(updateReleaseRequest.id, formData.get('status') as string, formData.get('freeText') as string);
+        socket.emit('refresh-release-status', updated);
+        setUpdateReleaseRequest(undefined);
+        toast.success("New status notified.");
     }
 
     return (
         <>
             <Grid size={5} sx={{border: 1, height: 250, overflowY: 'auto',}}>
                 <Typography variant="h6">RELEASE</Typography>
-                {releaseRequests?.sort((a, b) => a.initTime.getTime() - b.initTime.getTime()).sort((a, b) => {
-                    const statusOrder = {
-                        'ACTIVE': 2,
-                        'EXPIRED': 1,
-                        'PENDING': 4,
-                        'SOON': 3,
-                    };
-                    if (a.status === b.status) {
-                        if (a.status === 'ACTIVE' && a.lowerDate && b.lowerDate) {
-                            if (!a.upperDate) return 1;
-                            if (!b.upperDate) return -1;
-                            return a.lowerDate.getTime() - b.lowerDate.getTime();
-                        } else if (a.status === 'ACTIVE') {
-                            if (!a.lowerDate && !b.lowerDate) return 0;
-                            if (!a.lowerDate) return 1;
-                            if (!b.lowerDate) return -1;
-                            return a.lowerDate.getTime() - b.lowerDate.getTime();
-                        }
-
-                        if (a.status === 'EXPIRED' && a.upperDate && b.upperDate) {
-                            return a.upperDate.getTime() - b.upperDate.getTime();
-                        }
-                        if (a.status === 'PENDING' || a.status === 'SOON') {
-                            const states = Object.values(ReleaseRequestAircraftState).filter((item) => {
-                                return isNaN(Number(item));
-                            });
-                            return states.indexOf(b.initState) - states.indexOf(a.initState);
-                        }
-                        return 0;
-                    }
-                    return statusOrder[a.status] - statusOrder[b.status];
-                })
-                    .map((releaseRequest) => (
+                {releaseRequests.map((releaseRequest) => (
                         <Typography key={releaseRequest.id}
                                     style={{ cursor: 'pointer', }}
                                     color={getColor(releaseRequest.status)} sx={{ backgroundColor: releaseRequest.status === "ACTIVE" ? 'limegreen' : 'inherit'}}>
@@ -212,13 +107,7 @@ export default function ReleaseRequestInformation({ facility, cid }: { facility:
                 {updateReleaseRequest &&
                     <>
                         <DialogTitle>NEW STATUS - {updateReleaseRequest.callsign}</DialogTitle>
-                        <Form action={(data: FormData) => {
-                            notifyNewReleaseStatus(updateReleaseRequest.id || '', data.get('status') as string, data.get('freeText') as string).then((r) => {
-                                socket.emit('refresh-release-status', r);
-                                setUpdateReleaseRequest(undefined);
-                                toast.success("New status notified.");
-                            });
-                        }}>
+                        <Form action={submitNewStatus}>
                             <DialogContent>
                                 <FormControl variant="filled" fullWidth>
                                     <InputLabel id="status-label">Status</InputLabel>
@@ -228,9 +117,7 @@ export default function ReleaseRequestInformation({ facility, cid }: { facility:
                                         defaultValue={updateReleaseRequest.initState}
                                         required
                                     >
-                                        {Object.values(ReleaseRequestAircraftState).filter((item) => {
-                                            return isNaN(Number(item));
-                                        }).map((state) => (
+                                        {AIRCRAFT_STATES.map((state) => (
                                             <MenuItem key={state} value={state}>{state}</MenuItem>
                                         ))}
                                     </Select>
@@ -246,7 +133,7 @@ export default function ReleaseRequestInformation({ facility, cid }: { facility:
                                     />
                                 <DialogActions>
                                     <Button color="inherit" size="small" onClick={() => setUpdateReleaseRequest(undefined)}>Cancel</Button>
-                                    <Button variant="contained" size="small" type="submit">Update</Button>
+                                    <FormSaveButton size="small" label="Update"/>
                                 </DialogActions>
                             </DialogContent>
                         </Form>
@@ -257,7 +144,7 @@ export default function ReleaseRequestInformation({ facility, cid }: { facility:
     );
 }
 
-const getColor = (status: string) => {
+const getColor = (status: ReleaseStatus) => {
     switch (status) {
         case 'PENDING':
             return 'silver';

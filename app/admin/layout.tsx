@@ -2,10 +2,7 @@ import React from 'react';
 import {Grid, Typography} from "@mui/material";
 import AdminMenu from "@/components/Admin/AdminMenu";
 import {Metadata} from "next";
-import {auth} from "@/lib/auth";
-import {headers} from "next/headers";
-
-const {IS_STAFF_ENDPOINT} = process.env;
+import {getIsStaff, getSession} from "@/lib/session";
 
 export const metadata: Metadata = {
     title: 'Admin | vZDC IDS',
@@ -14,17 +11,13 @@ export const metadata: Metadata = {
 
 export default async function Layout({children}: { children: React.ReactNode }) {
 
-    const session = await auth.api.getSession({
-        headers: await headers(),
-    });
+    const session = await getSession();
 
     if (!session) {
         return <Typography>Only members of the ARTCC can access the IDS. Login to continue.</Typography>
     }
 
-    const res = await fetch(IS_STAFF_ENDPOINT?.replace('{cid}', session.user.cid) || '');
-    const isStaff: boolean = await res.json();
-    if (!isStaff) {
+    if (!await getIsStaff(session.user.cid)) {
         return <Typography>Only staff members of the ARTCC can access the admin section</Typography>
     }
 

@@ -1,10 +1,9 @@
 'use client';
-import React, {useEffect, useMemo, useState} from 'react';
-import {User} from "@/generated/prisma/client";
+import React, {useState} from 'react';
 import {
     createConsolidation,
     deleteConsolidation,
-    fetchAllConsolidations,
+    fetchConsolidationFormData,
     updateConsolidation
 } from "@/actions/radarConsolidation";
 import {
@@ -20,226 +19,139 @@ import {
     TextField,
     Typography
 } from "@mui/material";
-import {fetchAllRadarSectors} from "@/actions/radarSector";
 import {toast} from "react-toastify";
-import {socket} from "@/lib/socket";
 import {Delete, Edit} from "@mui/icons-material";
-import {fetchAllDefaultRadarConsolidations} from "@/actions/defaultRadarConsolidation";
-import {fetchAllUsers} from '@/actions/user';
-import {createAuthClient} from "better-auth/react";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {useSocketEvent} from "@/hooks/useSocketEvent";
+import {authClient} from "@/lib/authClient";
+import type {PublicUser} from "@/lib/publicUser";
+import {socket} from "@/lib/socket";
 import type {Consolidation, DefaultRadarConsolidationWithSectors, RadarSectorWithRadar} from "@/types/consolidation";
 
-const authClient = createAuthClient();
+const getSectorLabel = (sector: RadarSectorWithRadar) => `${sector.radar.facilityId} - ${sector.identifier}`;
+const isSameId = (a: { id: string }, b: { id: string }) => a.id === b.id;
+const getIds = (items: { id: string }[]) => items.map((item) => item.id);
 
-export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boolean, onCreateSuccess?: () => void}) {
+export default function Consolidation({onlyMe, onCreateSuccess}: { onlyMe?: boolean, onCreateSuccess?: () => void }) {
 
     const session = authClient.useSession();
-    const [allUsers, setAllUsers] = useState<{id: string, firstName: string | null, lastName: string | null, fullName: string | null, cid: string}[]>();
-    const [selectedUser, setSelectedUser] = useState<{id: string, firstName: string | null, lastName: string | null, fullName: string | null, cid: string} | null>(null);
-    const [allRadarConsolidations, setAllRadarConsolidations] = useState<Consolidation[]>();
-    const [allRadarSectors, setAllRadarSectors] = useState<RadarSectorWithRadar[]>();
-    const [allDefaultConsolidations, setAllDefaultConsolidations] = useState<DefaultRadarConsolidationWithSectors[]>();
+    const {data, refresh} = useServerQuery('consolidation-form', fetchConsolidationFormData);
+    const {consolidations, sectors, defaultConsolidations, users} = data || {};
+
+    // Undefined until the controller picks someone, null when they clear the field.
+    const [pickedUser, setPickedUser] = useState<PublicUser | null>();
     const [primarySector, setPrimarySector] = useState<RadarSectorWithRadar | null>(null);
     const [secondarySectors, setSecondarySectors] = useState<RadarSectorWithRadar[]>([]);
     const [editMode, setEditMode] = useState<string | null>(null);
     const [consolidateAllSectors, setConsolidateAllSectors] = useState<boolean>(false);
 
-    // Derive the effective user - prefer selectedUser, fall back to session user
-    const effectiveUser = selectedUser ?? (session.data?.user as User | null);
+    const sessionUser = users?.find((user) => user.id === session.data?.user.id) ?? null;
+    const selectedUser = pickedUser === undefined ? sessionUser : pickedUser;
+    const effectiveUser = selectedUser ?? sessionUser;
+    const yourConsolidation = consolidations?.find((consolidation) => consolidation.user.id === effectiveUser?.id);
 
-    // Derive yourConsolidation from allRadarConsolidations and effectiveUser
-    const yourConsolidation = useMemo(() => {
-        if (!allRadarConsolidations || !effectiveUser) return null;
-        return allRadarConsolidations.find((consolidation) => consolidation.user.id === effectiveUser.id) || null;
-    }, [allRadarConsolidations, effectiveUser]);
+    useSocketEvent('radar-consolidation', refresh);
 
-    // Initialize selectedUser from session once when session becomes available and selectedUser hasn't been set
-    const sessionUserId = session.data?.user?.id;
-    useEffect(() => {
-        if (sessionUserId && !selectedUser && session.data?.user) {
-            setSelectedUser(session.data.user as User);
+    const resetForm = () => {
+        setPrimarySector(null);
+        setSecondarySectors([]);
+        setEditMode(null);
+        setConsolidateAllSectors(false);
+    };
+
+    /** Runs a consolidation action. Returns whether it succeeded. */
+    const save = async (action: Promise<{ error?: string }>, successMessage: string) => {
+        const {error} = await action;
+        if (error) {
+            toast.error(error);
+            return false;
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionUserId]);
+        toast.success(successMessage);
+        resetForm();
+        refresh();
+        socket.emit('radar-consolidation');
+        return true;
+    };
 
-    useEffect(() => {
-        let isMounted = true;
-
-        const loadData = async () => {
-            try {
-                const [all, sectors, defaults, users] = await Promise.all([
-                    fetchAllConsolidations(),
-                    fetchAllRadarSectors(),
-                    fetchAllDefaultRadarConsolidations(),
-                    fetchAllUsers(),
-                ]);
-
-                if (!isMounted) return;
-
-                setAllRadarConsolidations(all);
-                setAllRadarSectors(sectors);
-                setAllDefaultConsolidations(defaults);
-                setAllUsers(users);
-            } catch (error) {
-                if (isMounted) {
-                    console.error('Error loading consolidation data:', error);
-                }
-            }
-        };
-
-        loadData().then();
-
-        return () => {
-            isMounted = false;
-        };
-    }, []);
-
-
-    const handleEditToggle = (id: string | null, consolidation?: Consolidation) => {
-        if (consolidation) {
-            setPrimarySector(consolidation.primarySector);
-            setSecondarySectors(consolidation.secondarySectors);
-        } else {
-            setPrimarySector(null);
-            setSecondarySectors([]);
+    const create = async (primary: RadarSectorWithRadar, secondary: RadarSectorWithRadar[], claimAll: boolean) => {
+        if (!selectedUser) {
+            toast.error('Controller is required');
+            return;
         }
-        setEditMode(id);
+        if (await save(createConsolidation(selectedUser.id, primary.id, getIds(secondary), claimAll), 'Consolidation created successfully')) {
+            onCreateSuccess?.();
+        }
+    };
+
+    const handleEditToggle = (consolidation?: Consolidation) => {
+        setPrimarySector(consolidation?.primarySector ?? null);
+        setSecondarySectors(consolidation?.secondarySectors ?? []);
+        setEditMode(consolidation?.id ?? null);
     };
 
     const handleSave = async () => {
 
         if (yourConsolidation && editMode === null) {
-            const {error} = await updateConsolidation(yourConsolidation.id, yourConsolidation.primarySector.id, [...yourConsolidation.secondarySectors, ...secondarySectors].map(sector => sector.id));
-            if (error) {
-                toast.error(error);
-                return;
-            }
-            toast.success('Consolidation updated successfully');
-        } else {
-            if (!selectedUser) {
-                toast.error('Controller is required');
-                return;
-            }
-            if (!primarySector) {
-                toast.error('Primary sector is required');
-                return;
-            }
-            if (secondarySectors.some(sector => sector.id === primarySector.id)) {
-                toast.error('Primary sector cannot be a secondary sector');
-                return;
-            }
+            await save(
+                updateConsolidation(yourConsolidation.id, yourConsolidation.primarySector.id, getIds([...yourConsolidation.secondarySectors, ...secondarySectors])),
+                'Consolidation updated successfully',
+            );
+            return;
+        }
 
-            if (editMode) {
-                const {error} = await updateConsolidation(editMode, primarySector.id, secondarySectors.map(sector => sector.id));
-                if (error) {
-                toast.error(error);
-                    return;
-                }
-                toast.success('Consolidation updated successfully');
-            } else {
-                const {error} = await createConsolidation(selectedUser.id, primarySector.id, secondarySectors.map(sector => sector.id), consolidateAllSectors);
-                onCreateSuccess?.()
-            if (error) {
-                toast.error(error);
-                return;
-            }
-                toast.success('Consolidation created successfully');
-            }
+        if (!primarySector) {
+            toast.error('Primary sector is required');
+            return;
         }
-        fetchAllConsolidations().then((all) => {
-            setAllRadarConsolidations(all);
-        }).catch((error) => {
-            console.error('Error fetching consolidations:', error);
-        });
-        if (!yourConsolidation) {
-            setPrimarySector(null);
+        if (secondarySectors.some((sector) => sector.id === primarySector.id)) {
+            toast.error('Primary sector cannot be a secondary sector');
+            return;
         }
-        setSecondarySectors([]);
-        setEditMode(null);
-        setConsolidateAllSectors(false);
-        socket.emit('radar-consolidation');
+
+        if (editMode) {
+            await save(updateConsolidation(editMode, primarySector.id, getIds(secondarySectors)), 'Consolidation updated successfully');
+        } else {
+            await create(primarySector, secondarySectors, consolidateAllSectors);
+        }
     };
 
     const handleDelete = async (id: string) => {
         await deleteConsolidation(id);
         toast.success('Consolidation deleted successfully');
-        fetchAllConsolidations().then((all) => {
-            setAllRadarConsolidations(all);
-        }).catch((error) => {
-            console.error('Error fetching consolidations:', error);
-        });
+        refresh();
         socket.emit('radar-consolidation');
     };
 
-    const handleDefaultConsolidationSelect = (newValue: DefaultRadarConsolidationWithSectors | null) => {
-        if (newValue) {
-            setConsolidateAllSectors(newValue.claimAllUnassignedSectors);
-            setPrimarySector(newValue.primarySector);
-            setSecondarySectors(newValue.secondarySectors);
+    const handleDefaultConsolidationSelect = (consolidation: DefaultRadarConsolidationWithSectors | null) => {
+        if (consolidation) {
+            setConsolidateAllSectors(consolidation.claimAllUnassignedSectors);
+            setPrimarySector(consolidation.primarySector);
+            setSecondarySectors(consolidation.secondarySectors);
         }
-    };
-
-    const handleQuickSelectConsolidation = async (consolidation: DefaultRadarConsolidationWithSectors) => {
-        // Set the primary and secondary sectors from the selected default consolidation
-        setPrimarySector(consolidation.primarySector);
-        setSecondarySectors(consolidation.secondarySectors);
-
-        // Set claim unassigned sectors to true if the flag is set on the consolidation
-        if (consolidation.claimAllUnassignedSectors) {
-            setConsolidateAllSectors(true);
-        }
-
-        // Defer the form submission to the next render cycle to ensure state updates are applied
-        setTimeout(async () => {
-            if (!selectedUser) {
-                toast.error('Controller is required');
-                return;
-            }
-
-            const {error} = await createConsolidation(selectedUser.id, consolidation.primarySector.id, consolidation.secondarySectors.map(sector => sector.id), consolidation.claimAllUnassignedSectors ?? false);
-            onCreateSuccess?.();
-            if (error) {
-                toast.error(error);
-                return;
-            }
-            toast.success('Consolidation created successfully');
-
-            fetchAllConsolidations().then((all) => {
-                setAllRadarConsolidations(all);
-            }).catch((error) => {
-                console.error('Error fetching consolidations:', error);
-            });
-
-            setPrimarySector(null);
-            setSecondarySectors([]);
-            setEditMode(null);
-            setConsolidateAllSectors(false);
-            socket.emit('radar-consolidation');
-        }, 0);
     };
 
     return (
         <Box sx={{mx: 2}}>
-            { !allUsers || !allDefaultConsolidations || !allRadarSectors || !allRadarConsolidations ? <CircularProgress color="inherit"/> : null }
+            {!data && <CircularProgress color="inherit"/>}
             { !onlyMe && <Card sx={{mb: 2}}>
                 <CardContent>
                     <Typography variant="h6">Active Radar Consolidations</Typography>
                     <Button variant="contained" size="small"
-                            onClick={() => fetchAllConsolidations().then((all) => setAllRadarConsolidations(all)).catch((error) => console.error('Error fetching consolidations:', error))} sx={{mt: 1,}}>Refresh
+                            onClick={refresh} sx={{mt: 1,}}>Refresh
                         Consolidations</Button>
                     <Typography variant="subtitle1" gutterBottom>Use this if consolidations have changed while this tab
                         was open.</Typography>
-                    {(!allRadarConsolidations || !allRadarSectors) && <CircularProgress/>}
-                    {allRadarConsolidations?.map((consolidation, index) => (
-                        <Box key={index} sx={{mb: 2}}>
+                    {consolidations?.map((consolidation) => (
+                        <Box key={consolidation.id} sx={{mb: 2}}>
                             <Typography
                                 variant="subtitle2">{consolidation.primarySector.identifier} - {consolidation.user.fullName}</Typography>
                             <Divider/>
                             {editMode === consolidation.id ? (
                                 <>
                                     <Autocomplete
-                                        options={allRadarSectors || []}
-                                        getOptionLabel={(option) => `${option.radar.facilityId} - ${option.identifier}`}
+                                        options={sectors || []}
+                                        isOptionEqualToValue={isSameId}
+                                        getOptionLabel={getSectorLabel}
                                         value={primarySector}
                                         onChange={(event, newValue) => setPrimarySector(newValue)}
                                         renderInput={(params) => <TextField {...params} label="Select Primary Sector"
@@ -249,9 +161,10 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                                     />
                                     <Autocomplete
                                         multiple
-                                        options={allRadarSectors || []}
+                                        options={sectors || []}
+                                        isOptionEqualToValue={isSameId}
                                         disableCloseOnSelect
-                                        getOptionLabel={(option) => `${option.radar.facilityId} - ${option.identifier}`}
+                                        getOptionLabel={getSectorLabel}
                                         value={secondarySectors}
                                         onChange={(event, newValue) => setSecondarySectors(newValue)}
                                         renderInput={(params) => <TextField {...params} label="Select Secondary Sectors"
@@ -262,7 +175,7 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                                     <Button variant="contained" onClick={handleSave} sx={{mr: 2}}>
                                         Save
                                     </Button>
-                                    <Button variant="contained" onClick={() => handleEditToggle(null)}>
+                                    <Button variant="contained" onClick={() => handleEditToggle()}>
                                         Cancel
                                     </Button>
                                 </>
@@ -270,12 +183,12 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                                 <>
                                     {consolidation.secondarySectors.length === 0 &&
                                         <Typography variant="body2">FULLY DE-CONSOLIDATED</Typography>}
-                                    {consolidation.secondarySectors.map((sector, index) => (
-                                        <Typography key={index} variant="body2">{sector.identifier}</Typography>
+                                    {consolidation.secondarySectors.map((sector) => (
+                                        <Typography key={sector.id} variant="body2">{sector.identifier}</Typography>
                                     ))}
                                     <Box sx={{mt: 1,}}>
                                         <Button variant="outlined" color="inherit" size="small" startIcon={<Edit/>}
-                                                onClick={() => handleEditToggle(consolidation.id, consolidation)}
+                                                onClick={() => handleEditToggle(consolidation)}
                                                 sx={{mr: 2}}>
                                             Edit
                                         </Button>
@@ -291,20 +204,22 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                     ))}
                 </CardContent>
             </Card> }
-            {!editMode && allRadarSectors && <Card>
+            {!editMode && sectors && <Card>
                 <CardContent>
                     <Typography variant="h6" gutterBottom>New Radar Consolidation</Typography>
                     <Autocomplete
-                        options={allUsers || []}
+                        options={users || []}
+                        isOptionEqualToValue={isSameId}
                         getOptionLabel={(option) => `${option.firstName} ${option.lastName} (${option.cid})`}
                         value={selectedUser}
-                        onChange={(event, newValue) => setSelectedUser(newValue)}
+                        onChange={(event, newValue) => setPickedUser(newValue)}
                         renderInput={(params) => <TextField {...params} label="Select Controller" variant="outlined"/>}
                         sx={{mb: 2}}
                     />
                     <Autocomplete
-                        options={allRadarSectors || []}
-                        getOptionLabel={(option) => `${option.radar.facilityId} - ${option.identifier}`}
+                        options={sectors || []}
+                        isOptionEqualToValue={isSameId}
+                        getOptionLabel={getSectorLabel}
                         disabled={!!yourConsolidation}
                         value={yourConsolidation?.primarySector || primarySector}
                         onChange={(event, newValue) => setPrimarySector(newValue)}
@@ -314,9 +229,10 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                     />
                     <Autocomplete
                         multiple
-                        options={allRadarSectors || []}
+                        options={sectors || []}
+                        isOptionEqualToValue={isSameId}
                         disableCloseOnSelect
-                        getOptionLabel={(option) => `${option.radar.facilityId} - ${option.identifier}`}
+                        getOptionLabel={getSectorLabel}
                         value={secondarySectors}
                         onChange={(event, newValue) => setSecondarySectors(newValue)}
                         renderInput={(params) => <TextField {...params} label="Select Secondary Sectors"
@@ -325,7 +241,7 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                         sx={{mb: 2}}
                     />
                     <Autocomplete
-                        options={allDefaultConsolidations || []}
+                        options={defaultConsolidations || []}
                         getOptionLabel={(option) => option.name}
                         onChange={(event, newValue) => handleDefaultConsolidationSelect(newValue)}
                         renderInput={(params) => <TextField {...params} label="Select Default Consolidation"
@@ -339,9 +255,9 @@ export default function Consolidation({ onlyMe, onCreateSuccess }: {onlyMe?: boo
                     />}
                                       label="Claim ALL unassigned sectors?  You only use this is you are working an enroute position."/>
                     <Divider sx={{my: 2,}}/>
-                    {allDefaultConsolidations?.filter((c) => c.showButton).map((c) => (
+                    {defaultConsolidations?.filter((c) => c.showButton).map((c) => (
                         <Button key={c.id} variant="contained" size="small" sx={{m: 1,}}
-                                onClick={() => handleQuickSelectConsolidation(c)}>
+                                onClick={() => create(c.primarySector, c.secondarySectors, c.claimAllUnassignedSectors)}>
                             {c.name}
                         </Button>
                     ))}

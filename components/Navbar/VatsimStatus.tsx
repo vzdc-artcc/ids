@@ -1,45 +1,27 @@
 'use client';
-import React, {useEffect, useState} from 'react';
-import {socket} from "@/lib/socket";
+import React from 'react';
 import {Box, Typography} from "@mui/material";
+import {useVatsimFeed} from "@/components/Providers/RealtimeProvider";
+import {useNow} from "@/hooks/useNow";
+
+const getAgeColor = (seconds?: number) => {
+    if (seconds === undefined || seconds > 120) return 'red';
+    return seconds > 60 ? 'orange' : 'limegreen';
+}
 
 export default function VatsimStatus() {
 
-    const [updateTime, setUpdateTime] = useState<Date>();
-    const [diffSeconds, setDiffSeconds] = useState<number>();
-
-    useEffect(() => {
-        socket.on('vatsim-data', (data: { general: { update_timestamp: Date } }) => {
-            console.log(data);
-            setUpdateTime(data.general.update_timestamp);
-        });
-
-        return () => {
-            socket.off('vatsim-data');
-        }
-    }, []);
-
-    useEffect(() => {
-        const interval = setInterval(() => {
-            if (!updateTime) {
-                setDiffSeconds(undefined);
-                return;
-            }
-
-            setDiffSeconds(Math.floor((new Date().getTime() - new Date(updateTime).getTime()) / 1000));
-        }, 1000);
-
-        return () => {
-            clearInterval(interval);
-        }
-    }, [updateTime]);
+    const feed = useVatsimFeed();
+    const now = useNow();
+    const age = feed && now !== null
+        ? Math.max(0, Math.floor((now - new Date(feed.general.update_timestamp).getTime()) / 1000))
+        : undefined;
 
     return (
         <Box sx={{ml: 4, p: 0.5, border: 1,}}>
-            <Typography
-                color={!updateTime || !diffSeconds || diffSeconds > 120 ? 'red' : diffSeconds > 60 ? 'orange' : 'limegreen'}
-                sx={{textDecoration: !updateTime ? 'line-through' : 'none',}}>VATSIM DATA
-                AGE: {diffSeconds ? `${diffSeconds}s` : 'XXs'}</Typography>
+            <Typography color={getAgeColor(age)}
+                        sx={{textDecoration: age === undefined ? 'line-through' : 'none',}}>VATSIM DATA
+                AGE: {age ?? 'XX'}s</Typography>
         </Box>
     );
 }

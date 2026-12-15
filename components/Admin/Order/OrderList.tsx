@@ -1,5 +1,5 @@
 'use client';
-import React, {useState} from 'react';
+import React, {useState, useTransition} from 'react';
 import {Box, Button, IconButton, List, ListItem, ListItemText, Typography} from '@mui/material';
 import {ArrowDownward, ArrowUpward} from '@mui/icons-material';
 import {toast} from "react-toastify";
@@ -10,8 +10,10 @@ export type OrderItem = {
     order: number,
 };
 
-export default function OrderList({items, onSubmit}: { items: OrderItem[], onSubmit: (items: OrderItem[]) => void }) {
+export default function OrderList({items, onSubmit}: { items: OrderItem[], onSubmit: (items: OrderItem[]) => Promise<void> }) {
     const [orderedItems, setOrderedItems] = useState<OrderItem[]>([...items].sort((a, b) => a.order - b.order));
+
+    const [isSaving, startSaving] = useTransition();
 
     const moveItem = (index: number, direction: 'up' | 'down') => {
         const newItems = [...orderedItems];
@@ -21,8 +23,14 @@ export default function OrderList({items, onSubmit}: { items: OrderItem[], onSub
     };
 
     const handleSubmit = () => {
-        onSubmit(orderedItems);
-        toast.success("Order updated successfully!");
+        startSaving(async () => {
+            try {
+                await onSubmit(orderedItems);
+                toast.success("Order updated successfully!");
+            } catch {
+                toast.error("Failed to update order.");
+            }
+        });
     };
 
     if (items.length === 0) {
@@ -50,7 +58,7 @@ export default function OrderList({items, onSubmit}: { items: OrderItem[], onSub
                     </ListItem>
                 ))}
             </List>
-            <Button variant="contained" color="primary" onClick={handleSubmit}>
+            <Button variant="contained" color="primary" loading={isSaving} onClick={handleSubmit}>
                 Submit Order
             </Button>
         </Box>

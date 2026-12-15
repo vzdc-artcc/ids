@@ -3,6 +3,7 @@ import {prismaAdapter} from "better-auth/adapters/prisma";
 import prisma from "@/lib/prisma";
 import {genericOAuth} from "better-auth/plugins";
 import {USER_AGENT} from "@/lib/userAgent";
+import {requestTimeout} from "@/lib/timeout";
 
 const {VATSIM_CLIENT_ID, VATSIM_CLIENT_SECRET, DEV_MODE, VATUSA_FACILITY, VATUSA_API_KEY} = process.env;
 const VATSIM_BASE_URL = DEV_MODE === 'true' ? 'https://auth-dev.vatsim.net' : 'https://auth.vatsim.net';
@@ -60,6 +61,7 @@ export const auth = betterAuth({
                                 Authorization: `Bearer ${tokens.accessToken}`,
                                 'User-Agent': USER_AGENT,
                             },
+                            signal: requestTimeout(),
                         });
                         const { data } = await response.json();
 
@@ -68,6 +70,7 @@ export const auth = betterAuth({
                                 headers: {
                                     'User-Agent': USER_AGENT,
                                 },
+                                signal: requestTimeout(),
                             });
                             const userData = await res.json();
                             if (userData.data.facility !== VATUSA_FACILITY && !userData.data.visiting_facilities.map((f: {facility: string}) => f.facility).includes(VATUSA_FACILITY)) {

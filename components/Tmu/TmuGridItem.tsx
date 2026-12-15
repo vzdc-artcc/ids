@@ -1,52 +1,33 @@
 'use client';
-import React, {useEffect, useState} from 'react';
-import {Facility, TmuNotice} from "@/generated/prisma/client";
-import {Box, Grid, Typography} from "@mui/material";
-import {fetchSingleTmu} from "@/actions/tmu";
-import {socket} from "@/lib/socket";
+import React from 'react';
+import {TmuNotice} from "@/generated/prisma/client";
+import {Grid, Typography} from "@mui/material";
 import {toast} from "react-toastify";
+import {fetchSingleTmu} from "@/actions/tmu";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {useSocketEvent} from "@/hooks/useSocketEvent";
 
-export default function TmuGridItem({facility, big}: { facility: Facility, big?: boolean }) {
+export default function TmuGridItem({facilityId, initialNotices, big}: {
+    facilityId: string,
+    initialNotices: TmuNotice[],
+    big?: boolean
+}) {
 
-    const [broadcasts, setBroadcasts] = useState<TmuNotice[]>();
+    const {data: notices, refresh} = useServerQuery(`tmu-${facilityId}`, () => fetchSingleTmu(facilityId), {
+        initialData: initialNotices,
+    });
 
-    useEffect(() => {
-        let isMounted = true;
-
-        fetchSingleTmu(facility).then((data) => {
-            if (isMounted) {
-                setBroadcasts(data);
-            }
-        }).catch((error) => {
-            console.error('Error fetching TMU data:', error);
-        });
-
-        const handleTmuUpdate = () => {
-            fetchSingleTmu(facility).then((data) => {
-                if (isMounted) {
-                    setBroadcasts(data);
-                    toast.info(`${facility.id} TMU broadcasts have been updated.`);
-                }
-            }).catch((error) => {
-                console.error('Error fetching TMU data:', error);
-            });
-        };
-
-        socket.on(`${facility.id}-tmu`, handleTmuUpdate);
-
-        return () => {
-            isMounted = false;
-            socket.off(`${facility.id}-tmu`, handleTmuUpdate);
-        };
-    }, [facility]);
+    useSocketEvent(`${facilityId}-tmu`, () => {
+        refresh();
+        toast.info(`${facilityId} TMU broadcasts have been updated.`);
+    });
 
     return (
-        <Grid size={big ? 4 : 3} height={250} sx={{border: 1, overflowY: 'auto', }}>
+        <Grid size={big ? 4 : 3} height={250} sx={{border: 1, overflowY: 'auto',}}>
             <Typography variant="h6">TMU</Typography>
-            {broadcasts?.map((broadcast) => (
-                <Typography key={broadcast.id} color="orange" fontSize={13}>{broadcast.message}</Typography>
+            {notices?.map((notice) => (
+                <Typography key={notice.id} color="orange" fontSize={13}>{notice.message}</Typography>
             ))}
         </Grid>
     );
-
 }

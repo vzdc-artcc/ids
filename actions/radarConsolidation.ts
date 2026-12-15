@@ -3,6 +3,10 @@
 import {revalidatePath} from "next/cache";
 import {log} from "@/actions/log";
 import prisma from "@/lib/prisma";
+import {publicUserSelect} from "@/lib/publicUser";
+import {fetchAllRadarSectors} from "@/actions/radarSector";
+import {fetchAllDefaultRadarConsolidations} from "@/actions/defaultRadarConsolidation";
+import {fetchAllUsers} from "@/actions/user";
 
 export const fetchAllConsolidations = async () => {
     return prisma.radarConsolidation.findMany({
@@ -17,9 +21,23 @@ export const fetchAllConsolidations = async () => {
                     radar: true,
                 },
             },
-            user: true,
+            user: {
+                select: publicUserSelect,
+            },
         },
     });
+}
+
+/** Everything the consolidation form needs, loaded together instead of through four queued server actions. */
+export const fetchConsolidationFormData = async () => {
+    const [consolidations, sectors, defaultConsolidations, users] = await Promise.all([
+        fetchAllConsolidations(),
+        fetchAllRadarSectors(),
+        fetchAllDefaultRadarConsolidations(),
+        fetchAllUsers(),
+    ]);
+
+    return {consolidations, sectors, defaultConsolidations, users};
 }
 
 export const createConsolidation = async (userId: string, primarySectorId: string, secondarySectorIds: string[], claimAll: boolean) => {
@@ -29,7 +47,9 @@ export const createConsolidation = async (userId: string, primarySectorId: strin
         include: {
             primarySector: true,
             secondarySectors: true,
-            user: true,
+            user: {
+                select: publicUserSelect,
+            },
         },
     });
 
@@ -107,7 +127,9 @@ export const createConsolidation = async (userId: string, primarySectorId: strin
                     radar: true,
                 },
             },
-            user: true,
+            user: {
+                select: publicUserSelect,
+            },
         },
     });
 
@@ -175,7 +197,9 @@ export const updateConsolidation = async (id: string, primarySectorId: string, s
                     radar: true,
                 },
             },
-            user: true,
+            user: {
+                select: publicUserSelect,
+            },
         },
     });
 
@@ -202,7 +226,9 @@ export const deleteConsolidation = async (id: string) => {
                     radar: true,
                 },
             },
-            user: true,
+            user: {
+                select: publicUserSelect,
+            },
         },
     });
 

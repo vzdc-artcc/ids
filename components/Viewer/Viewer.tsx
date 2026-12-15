@@ -1,8 +1,6 @@
 'use client';
-import React from 'react';
-import {Box, Button, ButtonGroup, Divider, Grid, Stack, Typography} from "@mui/material";
-import {usePathname, useSearchParams} from "next/navigation";
-import Link from "next/link";
+import React, {Activity} from 'react';
+import {Box, ButtonGroup, Divider, Grid, Stack, Typography} from "@mui/material";
 import UrlViewer from "@/components/Viewer/UrlViewer";
 import EmergencyChecklist from "@/components/Viewer/EmergencyChecklist";
 import PositionChecklist from "@/components/Viewer/PositionChecklist";
@@ -14,10 +12,10 @@ import AirportSettings from "@/components/Viewer/AirportSettings";
 import RadarSettings from "@/components/Viewer/RadarSettings";
 import Consolidation from "@/components/Viewer/Consolidation";
 import ReleaseWindow from "@/components/Viewer/ReleaseWindow";
-import ConflictProbing from "@/components/Viewer/ConflictProbing";
+import ConflictProbingInformation from "@/components/ConflictProbing/ConflictProbingInformation";
 import CallsignLookup from "@/components/Viewer/CallsignLookup";
-
-const VIEWER_COUNT = 4;
+import ViewerButton from "@/components/Viewer/ViewerButton";
+import {SlotParams, useViewer, VIEWER_SLOTS} from "@/hooks/useViewer";
 
 const DISPLAY_LABELS: Record<string, string> = {
     url: 'URL',
@@ -35,89 +33,91 @@ const DISPLAY_LABELS: Record<string, string> = {
     rel: 'REL',
 };
 
-export default function Viewer() {
-    const pathname = usePathname();
-    const searchParams = useSearchParams();
-    const tv = searchParams.get('tv') || '1';
+const getLabel = (slot: string, {viewer, facility, startAirport, urlName}: SlotParams) => {
+    if (!viewer) return `V${slot}`;
 
-    const switchViewer = (n: string) => {
-        const current = new URLSearchParams(searchParams.toString());
-        current.set('tv', n);
-        return `${pathname}?${current.toString()}`;
-    };
+    const name = viewer === 'url' ? (urlName || 'URL') : (DISPLAY_LABELS[viewer] || viewer.toUpperCase());
+    const subtitle = viewer === 'sop' || viewer === 'rel' ? facility : viewer === 'prd' ? startAirport : undefined;
+
+    return `V${slot} · ${name}${subtitle ? ` / ${subtitle}` : ''}`;
+}
+
+export default function Viewer() {
+
+    const {activeSlot, getSlot, hrefToSelect} = useViewer();
 
     return (
         <Grid size={12} sx={{mb: 4, overflow: 'auto', border: 1,}}>
             <Stack direction="row" spacing={0.5} alignItems="center" sx={{mb: 0.5,}}>
                 <ButtonGroup size="small" variant="contained" disableElevation>
-                    {Array.from({length: VIEWER_COUNT}, (_, i) => {
-                        const n = String(i + 1);
-                        const slotDisplay = searchParams.get(`viewer${n}`);
-                        const baseLabel = slotDisplay === 'url'
-                            ? (searchParams.get(`urlName${n}`) ?? 'URL')
-                            : (DISPLAY_LABELS[slotDisplay ?? ''] ?? slotDisplay?.toUpperCase());
-                        const facilityParam = searchParams.get(`facility${n}`);
-                        const startAirportParam = searchParams.get(`startAirport${n}`);
-                        const subtitle =
-                            (slotDisplay === 'sop' || slotDisplay === 'rel') && facilityParam ? facilityParam :
-                                slotDisplay === 'prd' && startAirportParam ? startAirportParam :
-                                    null;
-                        const label = slotDisplay
-                            ? `V${n} · ${baseLabel}${subtitle ? ` / ${subtitle}` : ''}`
-                            : `V${n}`;
-                        return (
-                            <Link key={n} href={switchViewer(n)} scroll={false} style={{color: 'inherit',}}>
-                                <Button
-                                    color={tv === n ? 'success' : 'inherit'}
-                                    sx={{px: 1.5, minWidth: 80, fontSize: 11,}}
-                                >
-                                    {label}
-                                </Button>
-                            </Link>
-                        );
-                    })}
+                    {VIEWER_SLOTS.map((slot) => (
+                        <ViewerButton key={slot} href={hrefToSelect(slot)}
+                                      color={activeSlot === slot ? 'success' : 'inherit'}
+                                      sx={{px: 1.5, minWidth: 80, fontSize: 11,}}>
+                            {getLabel(slot, getSlot(slot))}
+                        </ViewerButton>
+                    ))}
                 </ButtonGroup>
             </Stack>
 
             <Divider color="cyan" sx={{mb: 1,}} id="viewer"/>
 
             <Box sx={{height: '75vh', overflow: 'auto', border: 1,}}>
-                {Array.from({length: VIEWER_COUNT}, (_, i) => {
-                    const n = String(i + 1);
-                    const slotDisplay = searchParams.get(`viewer${n}`);
-                    const slotFacility = searchParams.get(`facility${n}`);
-                    const slotPrdStart = searchParams.get(`startAirport${n}`);
-                    const slotUrl = searchParams.get(`url${n}`) || '';
-                    const isActive = tv === n;
+                {VIEWER_SLOTS.map((slot) => {
+                    const params = getSlot(slot);
 
-                    if (!slotDisplay) {
-                        return isActive ? (
-                            <Typography key={n} variant="body2" color="text.secondary"
+                    if (!params.viewer) {
+                        return slot === activeSlot && (
+                            <Typography key={slot} variant="body2" color="text.secondary"
                                         sx={{p: 2, textAlign: 'center',}}>
-                                No content loaded. Use the buttons panel to load content into V{n}.
+                                No content loaded. Use the buttons panel to load content into V{slot}.
                             </Typography>
-                        ) : null;
+                        );
                     }
 
+                    // Activity keeps the state of hidden viewers (e.g. checklists) but stops their polling.
                     return (
-                        <Box key={n} sx={{display: isActive ? 'block' : 'none', height: '100%',}}>
-                            {slotDisplay === 'url' && <UrlViewer url={slotUrl}/>}
-                            {slotDisplay === 'emergency' && <EmergencyChecklist/>}
-                            {slotDisplay === 'position' && <PositionChecklist/>}
-                            {slotDisplay === 'conflict-probing' && <ConflictProbing/>}
-                            {slotDisplay === 'wx' && <Weather/>}
-                            {slotDisplay === 'sop' && <SopViewer defaultFacility={slotFacility || undefined}/>}
-                            {slotDisplay === 'prd' && <PreferredRoutes startAirport={slotPrdStart || undefined}/>}
-                            {slotDisplay === 'cs' && <CallsignLookup/>}
-                            {slotDisplay === 'airspace' && <Airspace/>}
-                            {slotDisplay === 'set-airport' && <AirportSettings/>}
-                            {slotDisplay === 'set-radar' && <RadarSettings/>}
-                            {slotDisplay === 'consol' && <Consolidation/>}
-                            {slotDisplay === 'rel' && <ReleaseWindow facilityId={slotFacility || ''}/>}
-                        </Box>
+                        <Activity key={slot} mode={slot === activeSlot ? 'visible' : 'hidden'}>
+                            <Box sx={{height: '100%',}}>
+                                <ViewerContent {...params}/>
+                            </Box>
+                        </Activity>
                     );
                 })}
             </Box>
         </Grid>
     );
+}
+
+function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
+    switch (viewer) {
+        case 'url':
+            return <UrlViewer url={url || ''}/>;
+        case 'emergency':
+            return <EmergencyChecklist/>;
+        case 'position':
+            return <PositionChecklist/>;
+        case 'conflict-probing':
+            return <ConflictProbingInformation/>;
+        case 'wx':
+            return <Weather/>;
+        case 'sop':
+            return <SopViewer defaultFacility={facility}/>;
+        case 'prd':
+            return <PreferredRoutes startAirport={startAirport}/>;
+        case 'cs':
+            return <CallsignLookup/>;
+        case 'airspace':
+            return <Airspace/>;
+        case 'set-airport':
+            return <AirportSettings/>;
+        case 'set-radar':
+            return <RadarSettings/>;
+        case 'consol':
+            return <Consolidation/>;
+        case 'rel':
+            return <ReleaseWindow facilityId={facility || ''}/>;
+        default:
+            return null;
+    }
 }

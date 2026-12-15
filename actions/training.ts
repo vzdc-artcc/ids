@@ -1,5 +1,7 @@
 'use server';
 
+import {requestTimeout} from "@/lib/timeout";
+
 const TRAINING_WEBSOCKET_URL = process.env.NEXT_PUBLIC_WEBSOCKET_URL;
 
 export const updateAtisManual = async (formData: FormData) => {
@@ -16,7 +18,8 @@ export const updateAtisManual = async (formData: FormData) => {
         headers: {
             'Content-Type': 'application/json',
         },
-    });
+        signal: requestTimeout(),
+    }).catch(() => null);
 
-    return res.ok;
+    return !!res?.ok;
 }

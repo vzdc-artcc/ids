@@ -1,33 +1,20 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {fetchAllFacilities, getSopLink} from "@/actions/facility";
-import {Facility} from "@/generated/prisma/client";
 import {Autocomplete, Card, CardContent, Divider, TextField} from "@mui/material";
 import UrlViewer from "@/components/Viewer/UrlViewer";
+import {useServerQuery} from "@/hooks/useServerQuery";
 
 export default function SopViewer({defaultFacility}: { defaultFacility?: string, }) {
 
-    const [facilities, setFacilities] = useState<Facility[]>();
-    const [selectedFacility, setSelectedFacility] = useState<Facility | null>(null);
-    const [sopLink, setSopLink] = useState<string>();
+    // Undefined until the controller picks a facility, null when they clear the field.
+    const [pickedId, setPickedId] = useState<string | null>();
+    const selectedId = pickedId === undefined ? defaultFacility : pickedId;
 
-    useEffect(() => {
-
-        if (!facilities) {
-            fetchAllFacilities().then((res) => {
-                setFacilities(res);
-                if (defaultFacility) {
-                    const f = res.find(f => f.id === defaultFacility);
-                    setSelectedFacility(f || null);
-                }
-            });
-        }
-
-        if (selectedFacility) {
-            getSopLink(selectedFacility.id).then(setSopLink);
-        }
-
-    }, [defaultFacility, facilities, selectedFacility]);
+    const {data: facilities = []} = useServerQuery('all-facilities', fetchAllFacilities);
+    const {data: sopLink} = useServerQuery(`sop-${selectedId}`, () => getSopLink(selectedId || ''), {
+        enabled: !!selectedId,
+    });
 
     return (
         <>
@@ -35,10 +22,10 @@ export default function SopViewer({defaultFacility}: { defaultFacility?: string,
                 <CardContent>
                     <Autocomplete
                         size="small"
-                        options={facilities || []}
+                        options={facilities}
                         getOptionLabel={(option) => option.id}
-                        value={selectedFacility}
-                        onChange={(event, newValue) => setSelectedFacility(newValue)}
+                        value={facilities.find((facility) => facility.id === selectedId) ?? null}
+                        onChange={(event, newValue) => setPickedId(newValue?.id ?? null)}
                         renderInput={(params) => <TextField {...params} label="Facility" variant="outlined"/>}
                     />
                 </CardContent>
@@ -46,6 +33,5 @@ export default function SopViewer({defaultFacility}: { defaultFacility?: string,
             <Divider sx={{my: 1,}}/>
             {sopLink && <UrlViewer url={sopLink}/>}
         </>
-
     );
 }

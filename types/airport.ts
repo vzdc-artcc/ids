@@ -48,5 +48,5 @@ export type ChartsFetchResponse = {
     airport_data?: AirportData,
     atcData?: AtcData,
     charts?: Record<string, ChartData[]>,
-} | null;
+};
 

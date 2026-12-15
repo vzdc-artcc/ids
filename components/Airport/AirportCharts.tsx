@@ -1,105 +1,26 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {Box, Button, ButtonGroup, CircularProgress, Grid, Typography} from "@mui/material";
 import {fetchCharts} from "@/actions/charts";
-import {usePathname, useRouter, useSearchParams} from "next/navigation";
-import {toast} from "react-toastify";
-import {AirportData, AtcData, ChartData, ChartsData} from "@/types";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {useViewer} from "@/hooks/useViewer";
+import {groupApproachesByRunway, groupCharts} from "@/lib/charts";
 
 export default function AirportCharts({icao}: { icao: string, }) {
 
-    const [charts, setCharts] = useState<ChartsData>();
-    const [airportData, setAirportData] = useState<AirportData>();
-    const [atcData, setAtcData] = useState<AtcData>();
-    const router = useRouter();
-    const pathName = usePathname();
-    const searchParams = useSearchParams();
-    const tv = searchParams.get('tv') || '1';
+    const {data, failed} = useServerQuery(`charts-${icao}`, () => fetchCharts(icao));
+    const {hrefToLoad, navigate} = useViewer();
 
-    useEffect(() => {
-        setCharts(undefined);
-        setAirportData(undefined);
-        setAtcData(undefined);
-        fetchCharts(icao).then((data) => {
-            if (!data) {
-                setCharts({});
-                setAirportData(undefined);
-                setAtcData(undefined);
-                toast.info('No data found for this airport.');
-                return;
-            }
+    const {airport_data: airportData, atcData} = data || {};
+    const charts = groupCharts(data?.charts);
+    const chartsPerRunway = groupApproachesByRunway(charts['IAP'] || []);
 
-            setAirportData(data.airport_data);
-            setAtcData(data.atcData);
-
-            if (data.charts) {
-                const {airport_diagram, general, departure, arrival, approach} = data.charts
-                setCharts({
-                    'APD': airport_diagram ? airport_diagram.map((chart: ChartData) => ({
-                        name: chart.chart_name,
-                        url: chart.pdf_url
-                    })) : [],
-
-                    'DP': departure ? departure.map((chart: ChartData) => ({
-                        name: chart.chart_name,
-                        url: chart.pdf_url
-                    })) : [],
-                    'STAR': arrival ? arrival.map((chart: ChartData) => ({
-                        name: chart.chart_name,
-                        url: chart.pdf_url
-                    })) : [],
-                    'GEN': general ? general.map((chart: ChartData) => ({
-                        name: chart.chart_name,
-                        url: chart.pdf_url
-                    })) : [],
-                    'IAP': approach ? approach.map((chart: ChartData) => ({
-                        name: chart.chart_name,
-                        url: chart.pdf_url
-                    })) : [],
-                });
-            } else {
-                setCharts({});
-            }
-        });
-    }, [icao]);
-
-    const navigateToChart = (url: string, name: string) => {
-        const current = new URLSearchParams(searchParams.toString());
-        current.set(`viewer${tv}`, 'url');
-        current.set(`url${tv}`, url);
-        current.set(`urlName${tv}`, name);
-        router.push(`${pathName}?${current.toString()}#${tv === '1' ? 'viewer' : `viewer${tv}`}`, {
-            scroll: false,
-        });
-    };
-
-    const chartsPerRunway: Record<string, { name: string, url: string, }[]> = {};
-
-    if (charts) {
-        const approachCharts = charts['IAP'] || [];
-        approachCharts.forEach((chart) => {
-            const words = chart.name.split(' ');
-            let lastWord = words.pop();
-
-            if (lastWord?.endsWith(')')) {
-                while (!lastWord?.startsWith('(')) {
-                    lastWord = words.pop();
-                }
-                lastWord = words.pop();
-            }
-
-            if (lastWord) {
-                if (!chartsPerRunway[lastWord]) {
-                    chartsPerRunway[lastWord] = [];
-                }
-                chartsPerRunway[lastWord].push(chart);
-            }
-        });
-    }
+    const navigateToChart = (url: string, name: string) => navigate(hrefToLoad({viewer: 'url', url, urlName: name}));
 
     return (
         <Box>
-            {!charts && !airportData && !atcData && <CircularProgress/>}
+            {!data && !failed && <CircularProgress/>}
+            {failed && <Typography color="red">Could not load charts.</Typography>}
             {(airportData || (atcData && atcData.FACILITY_TYPE?.includes("ATCT"))) &&
                 <Grid container columns={4} spacing={2} sx={{mb: 2, mx: 1,}}>
                     <Grid size={2}>
@@ -139,7 +60,7 @@ export default function AirportCharts({icao}: { icao: string, }) {
                 </Grid>
             }
             <Grid container columns={4}>
-                {Object.entries(charts || {}).map(([code, charts]) => {
+                {Object.entries(charts).map(([code, charts]) => {
                     if (code === 'IAP') {
                         return (
                             <Grid key={icao + 'rwys'} size={4}>
@@ -168,7 +89,6 @@ export default function AirportCharts({icao}: { icao: string, }) {
                     }
                     return (
                         <Grid key={icao + 'charts' + code} size={1} sx={{ borderLeft: 1, p: 1, textAlign: 'center', }}>
-                            {/*<Typography variant="caption">{code}</Typography>*/}
                             <ButtonGroup
                                 variant="outlined"
                                 size="small"
@@ -190,7 +110,7 @@ export default function AirportCharts({icao}: { icao: string, }) {
 
 }
 
-export const getChartColor = (chartCode: string) => {
+const getChartColor = (chartCode: string) => {
     switch (chartCode) {
         case 'APD':
             return 'info';

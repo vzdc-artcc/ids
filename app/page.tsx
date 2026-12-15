@@ -1,57 +1,45 @@
 import {Card, CardContent, List, ListItemButton, ListItemText, ListSubheader, Typography} from "@mui/material";
 import prisma from "@/lib/prisma";
 import Link from "next/link";
-import {auth} from "@/lib/auth";
-import {headers} from "next/headers";
+import {getSession} from "@/lib/session";
 
 const TRAINING_MODE = process.env.TRAINING_MODE === 'true';
 
 export default async function Home() {
 
-    const session = await auth.api.getSession({
-        headers: await headers(),
-    });
+    const session = await getSession();
 
     if (!session) {
         return <Typography variant="h6" textAlign="center" sx={{mt: 4,}}>Only members of the ARTCC can access the
             IDS.</Typography>
     }
 
-    const airports = await prisma.facility.findMany({
+    const facilities = await prisma.facility.findMany({
         where: {
+            hiddenFromPicker: false,
+        },
+        include: {
             airport: {
-                isNot: null,
+                select: {
+                    id: true,
+                },
             },
-            hiddenFromPicker: false,
+            radar: {
+                select: {
+                    isEnrouteFacility: true,
+                },
+            },
         },
         orderBy: {
             order: 'asc',
         },
     });
 
-    const radars = await prisma.facility.findMany({
-        where: {
-            radar: {
-                isEnrouteFacility: false,
-            },
-            hiddenFromPicker: false,
-        },
-        orderBy: {
-            order: 'asc',
-        },
-    });
-
-    const enroutes = await prisma.facility.findMany({
-        where: {
-            radar: {
-                isEnrouteFacility: true,
-            },
-            hiddenFromPicker: false,
-        },
-        orderBy: {
-            order: 'asc',
-        },
-    });
+    const sections = [
+        {title: 'Airports', href: '/app/airport', facilities: facilities.filter((f) => f.airport)},
+        {title: 'Radars', href: '/app/radar', facilities: facilities.filter((f) => f.radar?.isEnrouteFacility === false)},
+        {title: 'Enroutes', href: '/app/radar', facilities: facilities.filter((f) => f.radar?.isEnrouteFacility)},
+    ];
 
     return (
         <Card sx={{mt: 2, width: '100%',}}>
@@ -81,47 +69,21 @@ export default async function Home() {
                             <ListItemText primary="TRAINER ATIS"/>
                         </ListItemButton>
                     </Link>}
-                    <li>
-                        <ul>
-                            <ListSubheader>Airports</ListSubheader>
-                            {airports.map((item) => (
-                                <Link key={item.id} href={`/app/airport/${item.id}`}
-                                      style={{color: 'inherit', textDecoration: 'none',}}>
-                                    <ListItemButton>
-                                        <ListItemText primary={item.id}/>
-                                    </ListItemButton>
-                                </Link>
-                            ))}
-                        </ul>
-                    </li>
-
-                    <li>
-                        <ul>
-                            <ListSubheader>Radars</ListSubheader>
-                            {radars.map((item) => (
-                                <Link key={item.id} href={`/app/radar/${item.id}`}
-                                      style={{color: 'inherit', textDecoration: 'none',}}>
-                                    <ListItemButton>
-                                        <ListItemText primary={item.id}/>
-                                    </ListItemButton>
-                                </Link>
-                            ))}
-                        </ul>
-                    </li>
-
-                    <li>
-                        <ul>
-                            <ListSubheader>Enroutes</ListSubheader>
-                            {enroutes.map((item) => (
-                                <Link key={item.id} href={`/app/radar/${item.id}`}
-                                      style={{color: 'inherit', textDecoration: 'none',}}>
-                                    <ListItemButton>
-                                        <ListItemText primary={item.id}/>
-                                    </ListItemButton>
-                                </Link>
-                            ))}
-                        </ul>
-                    </li>
+                    {sections.map(({title, href, facilities}) => (
+                        <li key={title}>
+                            <ul>
+                                <ListSubheader>{title}</ListSubheader>
+                                {facilities.map(({id}) => (
+                                    <Link key={id} href={`${href}/${id}`}
+                                          style={{color: 'inherit', textDecoration: 'none',}}>
+                                        <ListItemButton>
+                                            <ListItemText primary={id}/>
+                                        </ListItemButton>
+                                    </Link>
+                                ))}
+                            </ul>
+                        </li>
+                    ))}
                 </List>
             </CardContent>
         </Card>

@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {GridActionsCellItem} from "@mui/x-data-grid";
 import {toast} from "react-toastify";
 import {Delete} from "@mui/icons-material";
+import {useReloadTable} from "@/components/Admin/DataTable/DataTable";
 
 export default function DeleteButton<T>({label, warningMessage, id, deleteFunction, onSuccess}: {
     label: string,
@@ -11,11 +12,13 @@ export default function DeleteButton<T>({label, warningMessage, id, deleteFuncti
     onSuccess: () => void
 }) {
     const [clicked, setClicked] = useState(false);
+    const reloadTable = useReloadTable();
 
     const handleDelete = async () => {
         if (clicked) {
             await deleteFunction(id);
             onSuccess();
+            reloadTable();
         } else {
             if (warningMessage) {
                 toast(warningMessage, {type: 'warning'});
