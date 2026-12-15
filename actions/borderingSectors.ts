@@ -1,11 +1,6 @@
 'use server';
-import {Radar, RadarSector} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import {User} from "better-auth";
-
-export type RadarSectorWithRadar = RadarSector & {
-    radar: Radar;
-}
+import type {RadarSectorWithRadar} from "@/types";
 
 export type BorderingSector = {
     sector: RadarSectorWithRadar;
@@ -13,27 +8,58 @@ export type BorderingSector = {
     consolidatedTo?: RadarSectorWithRadar;
 }
 
-export const fetchBorderingSectors = async (user: User, thisRadar: Radar): Promise<BorderingSector[] | null> => {
+/** Null if the user is not working a primary sector that belongs to this radar. */
+export const fetchBorderingSectors = async (userId: string, radarId: string): Promise<BorderingSector[] | null> => {
 
     const radarConsolidation = await prisma.radarConsolidation.findFirst({
         where: {
-            userId: user.id,
+            userId,
         },
-        include: {
+        select: {
+            primarySectorId: true,
             primarySector: {
-                include: {
-                    radar: true,
-                    borderingSectors: {
-                        include: {
-                            radar: true,
-                        },
-                    },
+                select: {
+                    radarId: true,
                 },
             },
             secondarySectors: {
+                select: {
+                    id: true,
+                },
+            },
+        },
+    });
+
+    if (radarConsolidation?.primarySector.radarId !== radarId) {
+        return null;
+    }
+
+    const ownSectorIds = [radarConsolidation.primarySectorId, ...radarConsolidation.secondarySectors.map((sector) => sector.id)];
+
+    const sectors = await prisma.radarSector.findMany({
+        where: {
+            id: {
+                notIn: ownSectorIds,
+            },
+            sectorsThatBorderThisSector: {
+                some: {
+                    id: {
+                        in: ownSectorIds,
+                    },
+                },
+            },
+            radar: {
+                facility: {
+                    hiddenFromPicker: false,
+                },
+            },
+        },
+        include: {
+            radar: true,
+            primarySectors: true,
+            secondarySectors: {
                 include: {
-                    radar: true,
-                    borderingSectors: {
+                    primarySector: {
                         include: {
                             radar: true,
                         },
@@ -41,83 +67,18 @@ export const fetchBorderingSectors = async (user: User, thisRadar: Radar): Promi
                 },
             },
         },
-    });
-
-    const hiddenFacilityIds = await prisma.facility.findMany({
-        where: {
-            hiddenFromPicker: true,
+        orderBy: {
+            identifier: 'asc',
         },
-        select: {
-            id: true,
-        }
     });
 
-    if (!radarConsolidation) {
-        return null;
-    }
-
-    // check if user is working this radar as a primary sector
-    if (radarConsolidation.primarySector.radarId !== thisRadar.id) {
-        return null;
-    }
-
-    const borderingPrimary = radarConsolidation.primarySector.borderingSectors;
-    const borderingSecondary = radarConsolidation.secondarySectors.flatMap((sector) => sector.borderingSectors);
-
-    const allBorderingSectors = Array.from(new Set([...borderingPrimary, ...borderingSecondary].map(sector => sector.id)))
-        .map(id => [...borderingPrimary, ...borderingSecondary].find(sector => sector.id === id))
-        .filter((sector): sector is RadarSectorWithRadar => sector !== undefined)
-        .filter(sector => sector.id !== radarConsolidation.primarySector.id && !radarConsolidation.secondarySectors.map(s => s.id).includes(sector.id));
-
-
-    const borderingSectors: BorderingSector[] = [];
-
-    for (const sector of allBorderingSectors) {
-        if (hiddenFacilityIds.map(f => f.id).includes(sector.radar.facilityId)) {
-            continue;
+    return sectors.map(({primarySectors: ownConsolidation, secondarySectors: consolidations, ...sector}) => {
+        if (ownConsolidation) {
+            return {sector, status: 'open'};
         }
-
-        const primaryConsolidation = await prisma.radarConsolidation.findFirst({
-            where: {
-                primarySectorId: sector.id,
-            },
-        });
-
-        const secondaryConsolidation = await prisma.radarConsolidation.findFirst({
-            where: {
-                secondarySectors: {
-                    some: {
-                        id: sector.id,
-                    },
-                },
-            },
-            include: {
-                primarySector: {
-                    include: {
-                        radar: true,
-                    },
-                },
-            },
-        });
-
-        if (primaryConsolidation) {
-            borderingSectors.push({
-                sector,
-                status: 'open',
-            });
-        } else if (secondaryConsolidation) {
-            borderingSectors.push({
-                sector,
-                status: 'consolidated',
-                consolidatedTo: secondaryConsolidation.primarySector,
-            });
-        } else {
-            borderingSectors.push({
-                sector,
-                status: 'closed',
-            });
+        if (consolidations.length > 0) {
+            return {sector, status: 'consolidated', consolidatedTo: consolidations[0].primarySector};
         }
-    }
-
-    return borderingSectors;
+        return {sector, status: 'closed'};
+    });
 }

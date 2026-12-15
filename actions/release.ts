@@ -3,89 +3,57 @@
 import {z} from "zod";
 import {revalidatePath} from "next/cache";
 import prisma from "@/lib/prisma";
-import {auth} from "@/lib/auth";
-import {headers} from "next/headers";
-import {ReleaseRequest} from "@/generated/prisma/client";
-import {ReleaseRequestAircraftState} from "@/types";
+import {getSession} from "@/lib/session";
+import {publicUserSelect} from "@/lib/publicUser";
+import {compareByAircraftState} from "@/lib/releaseRequest";
+import type {QueuedReleaseRequest, ReleaseRequestWithUser} from "@/types";
 
-const getQueuePosition = (releaseRequests: ReleaseRequest[], releaseRequest: ReleaseRequest) => {
-    const sortedReleaseRequests = releaseRequests.sort((a, b) => a.initTime.getTime() - b.initTime.getTime())
-        .sort((a, b) => {
-            const states = Object.values(ReleaseRequestAircraftState).filter((item) => {
-                return isNaN(Number(item));
-            });
-            return states.indexOf(b.initState) - states.indexOf(a.initState);
-        });
+const includeStartedBy = {
+    startedBy: {
+        select: publicUserSelect,
+    },
+};
 
-    return sortedReleaseRequests.findIndex(r => r.id === releaseRequest.id);
-}
+export const fetchReleaseRequestsFiltered = async (cid: string, facility: string): Promise<QueuedReleaseRequest[]> => {
+    const releaseRequests = await fetchReleaseRequests();
+    const queue = releaseRequests.filter((rr) => !rr.released).sort(compareByAircraftState);
 
-export const fetchReleaseRequestsFiltered = async (cid: string, facility: string) => {
-    const allReleaseRequests = await prisma.releaseRequest.findMany({
-        include: {
-            startedBy: true,
-        },
-    });
-
-    const toReturn = []
-    for (const rr of allReleaseRequests) {
-        toReturn.push({
+    return releaseRequests
+        .filter((rr) => rr.startedBy.cid === cid || rr.initFacility === facility)
+        .map((rr) => ({
             ...rr,
-            queuePosition: getQueuePosition(
-                allReleaseRequests.filter(r => !r.released && r.destination === rr.destination),
-                rr,
-            ),
-        });
-    }
-
-    return toReturn.filter((rr) => {
-        return rr.startedBy.cid === cid || rr.initFacility === facility;
-    });
+            queuePosition: queue.filter((q) => q.destination === rr.destination).findIndex((q) => q.id === rr.id),
+        }));
 }
 
-export const fetchReleaseRequests = async () => {
+export const fetchReleaseRequests = async (): Promise<ReleaseRequestWithUser[]> => {
     return prisma.releaseRequest.findMany({
         orderBy: {
             initTime: 'asc',
         },
-        include: {
-            startedBy: true,
-        }
+        include: includeStartedBy,
     });
 }
 
-export const fetchReleaseRequest = async (id: string) => {
-    return prisma.releaseRequest.findUnique({
-        where: {
-            id,
-        },
-        include: {
-            startedBy: true,
-        }
-    });
-}
-
-export const deleteReleaseRequest = async (id: string) => {
-
-    const existing = await prisma.releaseRequest.findUnique({
-        where: {
-            id,
-        }
-    });
-
-    if (!existing) {
-        return;
-    }
-
-    const request = prisma.releaseRequest.delete({
-        where: {
-            id,
-        },
-    });
+/** Deletes a release request. Returns false if someone else already deleted it. */
+export const deleteReleaseRequest = async (id: string): Promise<boolean> => {
+    const count = await deleteReleaseRequestsById([id]);
 
     revalidatePath('/app/tmu');
 
-    return request;
+    return count > 0;
+}
+
+export const deleteReleaseRequestsById = async (ids: string[]): Promise<number> => {
+    const {count} = await prisma.releaseRequest.deleteMany({
+        where: {
+            id: {
+                in: ids,
+            },
+        },
+    });
+
+    return count;
 }
 
 export const createReleaseRequest = async (facility: string, formData: FormData) => {
@@ -112,9 +80,7 @@ export const createReleaseRequest = async (facility: string, formData: FormData)
         return { errors: result.error.issues };
     }
 
-    const session = await auth.api.getSession({
-        headers: await headers(),
-    });
+    const session = await getSession();
 
     if (!session) {
         throw new Error("No session");
@@ -146,9 +112,7 @@ export const setReleaseTime = async (id: string, mode: 'window' | 'before' | 'af
             released: true,
             condition: mode,
         },
-        include: {
-            startedBy: true,
-        },
+        include: includeStartedBy,
     });
 
     revalidatePath('/app/tmu');
@@ -165,9 +129,7 @@ export const removeReleaseTime = async (id: string) => {
             released: false,
             condition: null,
         },
-        include: {
-            startedBy: true,
-        },
+        include: includeStartedBy,
     });
 
     revalidatePath('/app/tmu');
@@ -179,7 +141,7 @@ export const deleteReleaseRequests = async (onlyPast: boolean) => {
         await prisma.releaseRequest.deleteMany({
             where: {
                 releaseTime: {
-                    gt: new Date((new Date()).getTime() + 1000*60*20),
+                    lt: new Date(Date.now() - 1000*60*20),
                 },
             },
         });
@@ -199,8 +161,6 @@ export const notifyNewReleaseStatus = async (id: string, status: string, freeTex
             initState: status,
             freeText: freeText,
         },
-        include: {
-            startedBy: true,
-        },
+        include: includeStartedBy,
     });
 }

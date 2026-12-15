@@ -5,15 +5,15 @@ import {revalidatePath} from "next/cache";
 import {z} from "zod";
 import {log} from "@/actions/log";
 import {OrderItem} from "@/components/Admin/Order/OrderList";
-import {Facility, Prisma} from "@/generated/prisma/client";
+import {Prisma} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 
-export const fetchSingleTmu = async (facility: Facility) => {
+export const fetchSingleTmu = async (facilityId: string) => {
     return prisma.tmuNotice.findMany({
         where: {
             broadcastedFacilities: {
                 some: {
-                    id: facility.id,
+                    id: facilityId,
                 },
             },
         },

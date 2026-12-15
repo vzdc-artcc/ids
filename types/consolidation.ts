@@ -1,9 +1,10 @@
-import {DefaultRadarConsolidation, Radar, RadarConsolidation, RadarSector, User} from "@/generated/prisma/client";
+import {DefaultRadarConsolidation, Radar, RadarConsolidation, RadarSector} from "@/generated/prisma/client";
+import type {PublicUser} from "@/lib/publicUser";
 
 export type Consolidation = RadarConsolidation & {
     primarySector: RadarSectorWithRadar;
     secondarySectors: RadarSectorWithRadar[];
-    user: User;
+    user: PublicUser;
 }
 
 export type RadarSectorWithRadar = RadarSector & {

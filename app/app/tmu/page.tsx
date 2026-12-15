@@ -3,6 +3,7 @@ import {Box, Button, CircularProgress, Stack, Typography, Accordion, AccordionSu
 import TmuTable from "@/components/Admin/TMU/TmuTable";
 import ReleaseRequestViewer from "@/components/ReleaseRequest/ReleaseRequestViewer";
 import Link from "next/link";
+import {fetchReleaseRequests} from "@/actions/release";
 import {Add, Reorder, ExpandMore} from "@mui/icons-material";
 import {Metadata} from "next";
 
@@ -12,11 +13,13 @@ export const metadata: Metadata = {
 
 export default async function Page() {
 
+    const releaseRequests = await fetchReleaseRequests();
+
     return (
         <Stack direction="column" spacing={2}>
             <Box sx={{ border: 1, p: 1 }}>
                 <Typography gutterBottom textAlign="center">TRAFFIC MANAGEMENT ONLY</Typography>
-                <ReleaseRequestViewer />
+                <ReleaseRequestViewer initialRequests={releaseRequests}/>
             </Box>
 
             <Accordion>

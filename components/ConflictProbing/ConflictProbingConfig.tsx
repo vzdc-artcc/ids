@@ -12,7 +12,7 @@ export default function ConflictProbingConfig({config}: { config: ConflictProbin
             <AccordionDetails>
                 {Object.entries(config).map(([key, value]) => (
                     <Typography key={key} variant="caption"
-                                sx={{display: 'block',}}>{key}: {value.toString()}</Typography>
+                                sx={{display: 'block',}}>{key}: {String(value)}</Typography>
                 ))}
             </AccordionDetails>
         </Accordion>

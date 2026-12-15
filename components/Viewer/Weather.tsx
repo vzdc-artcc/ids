@@ -1,7 +1,9 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {Box, Chip, Stack, Typography} from "@mui/material";
 import {fetchSigWx} from "@/actions/wx";
+import {useNow} from "@/hooks/useNow";
+import {useServerQuery} from "@/hooks/useServerQuery";
 
 type SigWxData = {
     icaoId: string,
@@ -112,31 +114,24 @@ function SigmetCard({sigmet}: { sigmet: SigWxData }) {
     );
 }
 
+// Weather.gov publishes new loops every couple of minutes, and each one is over a megabyte.
+const RADAR_REFRESH_MS = 2 * 60 * 1000;
+
+const RADAR_LOOPS = [
+    {region: 'NORTHEAST', alt: 'Northeast radar', flex: '1 1 300px', maxWidth: 600},
+    {region: 'SOUTHEAST', alt: 'Southeast radar', flex: '1 1 300px', maxWidth: 600},
+    {region: 'CONUS', alt: 'CONUS radar', flex: '1 1 600px', maxWidth: 900},
+];
+
+const easternFirst = (a: SigWxData, b: SigWxData) =>
+    Number(b.seriesId.startsWith('E')) - Number(a.seriesId.startsWith('E'));
+
 export default function Weather() {
-    const [cacheBuster, setCacheBuster] = useState(() => Date.now());
-    const [sigWxData, setSigWxData] = useState<SigWxData[]>();
+    const cacheBuster = useNow(RADAR_REFRESH_MS);
+    const {data: sigWxData = []} = useServerQuery<SigWxData[]>('sigwx', fetchSigWx, {interval: 60 * 1000});
 
-    useEffect(() => {
-        fetchSigWx().then(setSigWxData);
-
-        const interval = setInterval(() => {
-            setCacheBuster(Date.now());
-            fetchSigWx().then(setSigWxData);
-        }, 60000);
-
-        return () => clearInterval(interval);
-    }, []);
-
-    const sortByRegion = (items: SigWxData[]) => {
-        return items.sort((a, b) => {
-            const aIsEastern = a.seriesId.startsWith('E') ? 0 : 1;
-            const bIsEastern = b.seriesId.startsWith('E') ? 0 : 1;
-            return aIsEastern - bIsEastern;
-        });
-    };
-
-    const sigmets = sortByRegion(sigWxData?.filter(s => s.airSigmetType === 'SIGMET') ?? []);
-    const airmets = sortByRegion(sigWxData?.filter(s => s.airSigmetType === 'AIRMET') ?? []);
+    const sigmets = sigWxData.filter((s) => s.airSigmetType === 'SIGMET').sort(easternFirst);
+    const airmets = sigWxData.filter((s) => s.airSigmetType === 'AIRMET').sort(easternFirst);
 
     return (
         <Box>
@@ -147,44 +142,19 @@ export default function Weather() {
 
             <Stack direction="row" flexWrap="wrap" justifyContent="center"
                    sx={{width: '100%', boxSizing: 'border-box'}}>
-                <Box sx={{p: 1, boxSizing: 'border-box', flex: '1 1 300px', minWidth: 0, maxWidth: 600}}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img key={`ne-${cacheBuster}`} style={{
-                        width: '100%',
-                        maxWidth: '100%',
-                        height: 'auto',
-                        display: 'block',
-                        objectFit: 'contain',
-                        boxSizing: 'border-box'
-                    }} src={`https://radar.weather.gov/ridge/standard/NORTHEAST_loop.gif?t=${cacheBuster}`}
-                         alt="Northeast radar"/>
-                </Box>
-
-                <Box sx={{p: 1, boxSizing: 'border-box', flex: '1 1 300px', minWidth: 0, maxWidth: 600}}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img key={`se-${cacheBuster}`} style={{
-                        width: '100%',
-                        maxWidth: '100%',
-                        height: 'auto',
-                        display: 'block',
-                        objectFit: 'contain',
-                        boxSizing: 'border-box'
-                    }} src={`https://radar.weather.gov/ridge/standard/SOUTHEAST_loop.gif?t=${cacheBuster}`}
-                         alt="Southeast radar"/>
-                </Box>
-
-                <Box sx={{p: 1, boxSizing: 'border-box', flex: '1 1 600px', minWidth: 0, maxWidth: 900}}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img key={`conus-${cacheBuster}`} style={{
-                        width: '100%',
-                        maxWidth: '100%',
-                        height: 'auto',
-                        display: 'block',
-                        objectFit: 'contain',
-                        boxSizing: 'border-box'
-                    }} src={`https://radar.weather.gov/ridge/standard/CONUS_loop.gif?t=${cacheBuster}`}
-                         alt="CONUS radar"/>
-                </Box>
+                {cacheBuster !== null && RADAR_LOOPS.map(({region, alt, flex, maxWidth}) => (
+                    <Box key={region} sx={{p: 1, boxSizing: 'border-box', flex, minWidth: 0, maxWidth,}}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img style={{
+                            width: '100%',
+                            height: 'auto',
+                            display: 'block',
+                            objectFit: 'contain',
+                            boxSizing: 'border-box',
+                        }} src={`https://radar.weather.gov/ridge/standard/${region}_loop.gif?t=${cacheBuster}`}
+                             alt={alt}/>
+                    </Box>
+                ))}
             </Stack>
             <Box sx={{px: 1, mt: 1}}>
                 {[

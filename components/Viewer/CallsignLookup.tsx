@@ -1,23 +1,23 @@
 'use client';
 import React, {useEffect, useState} from 'react';
-import {CallsignData, getCallsign} from "@/actions/callsign";
+import {getCallsign} from "@/actions/callsign";
 import {Box, Divider, TextField, Typography} from "@mui/material";
+import {useServerQuery} from "@/hooks/useServerQuery";
 
+const DEBOUNCE_MS = 200;
 
 export default function CallsignLookup() {
 
     const [callsign, setCallsign] = useState<string>('');
-    const [result, setResult] = useState<CallsignData>();
+    const [query, setQuery] = useState<string>('');
+    // Null means that the callsign does not exist, undefined that it is still loading.
+    const {data: result} = useServerQuery(`callsign-${query}`, async () => await getCallsign(query) ?? null, {
+        enabled: query.length > 0,
+    });
 
     useEffect(() => {
-        if (!callsign) {
-            setResult(undefined);
-            return;
-        }
-
-        if (callsign) {
-            getCallsign(callsign).then(setResult);
-        }
+        const timeoutId = setTimeout(() => setQuery(callsign.trim()), DEBOUNCE_MS);
+        return () => clearTimeout(timeoutId);
     }, [callsign]);
 
     return (
@@ -27,13 +27,13 @@ export default function CallsignLookup() {
                        onChange={(e) => setCallsign(e.target.value)}/>
             <Divider sx={{my: 1,}}/>
             {result &&
-                <Typography><b>ICAO: </b>{callsign.toUpperCase()}<br/><span
+                <Typography><b>ICAO: </b>{query.toUpperCase()}<br/><span
                     style={{color: 'limegreen'}}><b>TELEPHONY: </b>&#34;{result.telephony}&#34;</span><br/><b>NAME: </b>{result.companyName}<br/><b>COUNTRY: </b>{result.country}<br/>{result.isVirtual ?
                     <span style={{color: 'red'}}><b>VIRTUAL AIRLINE</b></span> : <></>}</Typography>
             }
-            {!result && callsign.length > 0 &&
+            {result === null &&
                 <Box>
-                    <Typography variant="caption">Callsign &#39;{callsign}&#39; does not exist in our
+                    <Typography variant="caption">Callsign &#39;{query}&#39; does not exist in our
                         database.</Typography>
                     <br/>
                     <Typography variant="caption">Message the web team if you want this callsign added to the database

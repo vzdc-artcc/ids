@@ -3,14 +3,11 @@
 import {GridFilterItem, GridPaginationModel, GridSortModel} from "@mui/x-data-grid";
 import {LogModel, LogType, Prisma} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import {auth} from "@/lib/auth";
-import {headers} from "next/headers";
+import {getSession} from "@/lib/session";
 
 export const log = async (type: LogType, model: LogModel, message: string) => {
 
-    const session = await auth.api.getSession({
-        headers: await headers(),
-    });
+    const session = await getSession();
 
     if (session) {
         await prisma.log.create({

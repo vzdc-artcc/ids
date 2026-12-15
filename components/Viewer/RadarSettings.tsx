@@ -1,38 +1,20 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {Radar} from "@/generated/prisma/client";
 import {Autocomplete, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography} from "@mui/material";
 import {toast} from "react-toastify";
-import {socket} from "@/lib/socket";
 import {fetchAllRadars, updateNotams} from "@/actions/radar";
+import {useServerQuery} from "@/hooks/useServerQuery";
+import {joinLines, splitLines} from "@/lib/lines";
+import {socket} from "@/lib/socket";
 
 export default function RadarSettings() {
 
-    const [allRadars, setAllRadars] = useState<Radar[]>();
-    const [selectedRadar, setSelectedRadar] = useState<Radar | null>(null);
-    const [notams, setNotams] = useState<string[]>([]);
+    const {data: radars, refresh} = useServerQuery('all-radars', fetchAllRadars);
+    const [selectedId, setSelectedId] = useState<string>();
+    const selectedRadar = radars?.find((radar) => radar.id === selectedId);
 
-    useEffect(() => {
-        if (!allRadars) fetchAllRadars().then(setAllRadars);
-    }, [allRadars]);
-
-    const handleRadarChange = (newValue: Radar | null) => {
-        setSelectedRadar(newValue);
-        setNotams(newValue?.notams || []);
-    };
-
-    const saveNotams = async () => {
-        const radar = await updateNotams(selectedRadar?.id || '', notams.filter(n => n.trim() !== ''));
-
-        toast.success('NOTAMs updated successfully');
-        socket.emit(`${radar.facilityId}-notam`, radar.notams);
-    }
-
-    const handleNotamsChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setNotams(event.target.value.split('\n'));
-    };
-
-    if (!allRadars) {
+    if (!radars) {
         return <CircularProgress/>;
     }
 
@@ -41,39 +23,53 @@ export default function RadarSettings() {
             <Card>
                 <CardContent>
                     <Autocomplete
-                        options={allRadars}
+                        options={radars}
                         getOptionLabel={(option) => option.facilityId}
-                        value={selectedRadar}
-                        onChange={(event, newValue) => handleRadarChange(newValue)}
+                        value={selectedRadar ?? null}
+                        onChange={(event, newValue) => setSelectedId(newValue?.id)}
                         renderInput={(params) => <TextField {...params} label="Select Radar" variant="outlined"/>}
                     />
                     <Button variant="contained" size="small" sx={{mt: 2}} onClick={() => {
-                        setSelectedRadar(null);
-                        setAllRadars(undefined);
+                        setSelectedId(undefined);
+                        refresh();
                     }}>Refresh Radars</Button>
                     <Typography>Use this if radar information is not in sync with what is in the IDS.</Typography>
                 </CardContent>
             </Card>
-            {selectedRadar && (
-                <>
-                    <Card>
-                        <CardContent>
-                            <Typography variant="h6" gutterBottom>{selectedRadar.facilityId} Information</Typography>
-                            <TextField
-                                label="NOTAMs"
-                                placeholder="Separate each NOTAM with a new line"
-                                variant="outlined"
-                                value={notams.join('\n')}
-                                onChange={handleNotamsChange}
-                                fullWidth
-                                multiline
-                                sx={{mb: 1}}
-                            />
-                            <Button variant="contained" onClick={saveNotams}>Save NOTAMs</Button>
-                        </CardContent>
-                    </Card>
-                </>
-            )}
+            {/* The key gives every radar its own form state. */}
+            {selectedRadar && <RadarSettingsForm key={selectedRadar.id} radar={selectedRadar} onSaved={refresh}/>}
         </Stack>
+    );
+}
+
+function RadarSettingsForm({radar, onSaved}: { radar: Radar, onSaved: () => void }) {
+
+    const [notams, setNotams] = useState(joinLines(radar.notams));
+
+    const saveNotams = async () => {
+        const updated = await updateNotams(radar.id, splitLines(notams));
+
+        toast.success('NOTAMs updated successfully');
+        socket.emit(`${updated.facilityId}-notam`, updated.notams);
+        onSaved();
+    };
+
+    return (
+        <Card>
+            <CardContent>
+                <Typography variant="h6" gutterBottom>{radar.facilityId} Information</Typography>
+                <TextField
+                    label="NOTAMs"
+                    placeholder="Separate each NOTAM with a new line"
+                    variant="outlined"
+                    value={notams}
+                    onChange={(e) => setNotams(e.target.value)}
+                    fullWidth
+                    multiline
+                    sx={{mb: 1}}
+                />
+                <Button variant="contained" onClick={saveNotams}>Save NOTAMs</Button>
+            </CardContent>
+        </Card>
     );
 }

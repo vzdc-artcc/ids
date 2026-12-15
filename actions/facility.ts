@@ -39,14 +39,14 @@ export const deleteFacility = async (id: string) => {
         } else if (f.radar) {
             await log("DELETE", "RADAR", `Deleted radar ${f.radar.name}`);
         }
-    } catch (e) {
+    } catch {
         try {
             await prisma.airport.delete({
                 where: {
                     iata: id,
                 },
             });
-        } catch (e) {
+        } catch {
             await prisma.radar.delete({
                 where: {
                     identifier: id,

@@ -5,7 +5,7 @@ import {Box, Button, FormControl, Grid, InputLabel, MenuItem, Select, TextField,
 import {createReleaseRequest} from "@/actions/release";
 import {toast} from "react-toastify";
 import {socket} from "@/lib/socket";
-import {ReleaseRequestAircraftState} from "@/types";
+import {AIRCRAFT_STATES} from "@/types";
 
 export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: string, onSubmit?: () => void }) {
 
@@ -76,9 +76,7 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                                 onChange={e => setInitState(e.target.value)}
                                 required
                             >
-                                {Object.values(ReleaseRequestAircraftState).filter((item) => {
-                                    return isNaN(Number(item));
-                                }).map((state) => (
+                                {AIRCRAFT_STATES.map((state) => (
                                     <MenuItem key={state} value={state}>{state}</MenuItem>
                                 ))}
                             </Select>

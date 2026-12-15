@@ -1,11 +1,12 @@
 'use client';
-import React from 'react';
+import React, {useState} from 'react';
 import {Aircraft, AlertAircraft, ConflictProbingConfigResponse} from "@/types/conflict-probing";
 import {Box, Tooltip} from "@mui/material";
 import {FeatureCollection} from "geojson";
 import Map, {Layer, Marker, Source} from "react-map-gl/maplibre";
 import {AirplanemodeActive, Circle, Close} from "@mui/icons-material";
 import 'maplibre-gl/dist/maplibre-gl.css';
+import {useMountedWhileVisible} from "@/hooks/useMountedWhileVisible";
 
 export type MapOptions = {
     showAlertsOnly: boolean;
@@ -25,13 +26,21 @@ export default function ConflictProbingMap({alerts, nonAlerts, config, mapOption
     mapOptions: MapOptions
 }) {
 
-    const bottomLeft: [number, number] = config['BOTTOM_LEFT_LIMIT'];
-    const topRight: [number, number] = config['TOP_RIGHT_LIMIT'];
+    const bottomLeft = config.BOTTOM_LEFT_LIMIT;
+    const topRight = config.TOP_RIGHT_LIMIT;
 
     const sw: [number, number] = [bottomLeft[1], bottomLeft[0]];
     const ne: [number, number] = [topRight[1], topRight[0]];
     const se = [ne[0], sw[1]];
     const nw = [sw[0], ne[1]];
+
+    // The map is destroyed while its viewer is hidden, so remember where it was.
+    const showMap = useMountedWhileVisible();
+    const [viewState, setViewState] = useState({
+        longitude: (sw[0] + ne[0]) / 2,
+        latitude: (sw[1] + ne[1]) / 2,
+        zoom: 3,
+    });
 
     const maskGeoJson: FeatureCollection = {
         type: 'FeatureCollection',
@@ -144,46 +153,43 @@ export default function ConflictProbingMap({alerts, nonAlerts, config, mapOption
 
     return (
         <Box sx={{position: 'absolute', width: '100%', left: 0, height: '60vh',}}>
-            <Map
-                style={{width: '100%', height: '100%'}}
-                mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
-                initialViewState={{
-                    longitude: (sw[0] + ne[0]) / 2,
-                    latitude: (sw[1] + ne[1]) / 2,
-                    zoom: 3,
-                }}
-            >
-                <Source id="mask" type="geojson" data={maskGeoJson}>
-                    <Layer
-                        id="mask-layer"
-                        type="fill"
-                        paint={{
-                            'fill-color': 'rgba(0,0,0,0.8)',
-                            'fill-opacity': 0.6,
-                        }}
-                    />
-                </Source>
-                {pointsToShow}
-
-                <Marker
-                    longitude={sw[0]}
-                    latitude={sw[1] - 0.5}
-                    anchor="top-left"
+            {showMap && <Map
+                    style={{width: '100%', height: '100%'}}
+                    mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+                    initialViewState={viewState}
+                    onMoveEnd={(e) => setViewState(e.viewState)}
                 >
-                    <Box
-                        sx={{
-                            color: 'red',
-                            fontSize: 10,
-                            whiteSpace: 'nowrap',
-                            pointerEvents: 'none',
-                            userSelect: 'none',
-                            fontWeight: 'bold',
-                        }}
+                    <Source id="mask" type="geojson" data={maskGeoJson}>
+                        <Layer
+                            id="mask-layer"
+                            type="fill"
+                            paint={{
+                                'fill-color': 'rgba(0,0,0,0.8)',
+                                'fill-opacity': 0.6,
+                            }}
+                        />
+                    </Source>
+                    {pointsToShow}
+
+                    <Marker
+                        longitude={sw[0]}
+                        latitude={sw[1] - 0.5}
+                        anchor="top-left"
                     >
-                        VATSIM
-                    </Box>
-                </Marker>
-            </Map>
+                        <Box
+                            sx={{
+                                color: 'red',
+                                fontSize: 10,
+                                whiteSpace: 'nowrap',
+                                pointerEvents: 'none',
+                                userSelect: 'none',
+                                fontWeight: 'bold',
+                            }}
+                        >
+                            VATSIM
+                        </Box>
+                    </Marker>
+                </Map>}
         </Box>
     );
 }

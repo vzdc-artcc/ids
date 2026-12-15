@@ -32,3 +32,13 @@ export function getMetarColor(metar: string): string {
         return 'white'; // Unknown flight rule
     }
 }
+
+export const getWindAndAltimeter = (metar: string) => {
+    const wind = metar.match(/(\d{3}|VRB)\d{2}(G\d{2})?KT/);
+    const altimeter = metar.match(/A\d{4}/);
+
+    return {
+        wind: wind ? wind[0] : '-',
+        altimeter: altimeter ? altimeter[0] : '-',
+    };
+}
