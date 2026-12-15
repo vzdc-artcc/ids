@@ -59,6 +59,7 @@ function MessageLine({message, onAcknowledge}: { message: Message, onAcknowledge
     const line = `${formatZuluDate(new Date(time), true)} ${text}`;
     const layout = {
         display: 'block',
+        boxSizing: 'border-box',
         width: '100%',
         px: 0.5,
         fontFamily: 'fontFamily',

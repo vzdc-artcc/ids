@@ -89,12 +89,14 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
     const handleFlowPresetChange = (preset: FlowPresetWithRunways | null) => {
         setSelectedFlowPreset(preset);
         if (preset) {
-            setRunwaySettings(Object.fromEntries(
-                preset.runways.map(({runwayId, departureTypes, approachTypes}) => [runwayId, {
-                    inUseDepartureTypes: departureTypes,
-                    inUseApproachTypes: approachTypes,
-                }])
-            ));
+            // Runways that are not part of the preset are not in use, so they have to be saved as well.
+            setRunwaySettings(Object.fromEntries(airport.runways.map(({id}) => {
+                const runway = preset.runways.find(({runwayId}) => runwayId === id);
+                return [id, {
+                    inUseDepartureTypes: runway?.departureTypes ?? [],
+                    inUseApproachTypes: runway?.approachTypes ?? [],
+                }];
+            })));
         }
     };
 

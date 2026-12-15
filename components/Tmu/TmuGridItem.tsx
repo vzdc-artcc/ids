@@ -35,7 +35,8 @@ export default function TmuGridItem({facilityId, initialNotices, big}: {
             <Box sx={{flexShrink: 0, maxHeight: '40%', overflowY: 'auto', borderTop: 1,}}>
                 <Typography variant="h6">TMU</Typography>
                 {notices?.map((notice) => (
-                    <Typography key={notice.id} color="orange" fontSize={13}>{notice.message}</Typography>
+                    <Typography key={notice.id} color="orange" fontSize={13}
+                                sx={{overflowWrap: 'anywhere',}}>{notice.message}</Typography>
                 ))}
             </Box>
         </Grid>

@@ -67,11 +67,13 @@ export const createMessageStore = (storageKey: string) => {
                 listeners.delete(listener);
             };
         },
+        /** A message replaces an identical one that nobody acknowledged yet, instead of showing it twice. */
         add: (added: NewMessage[]) => {
             const time = Date.now();
+            const isRepeated = (m: Message) => !m.acknowledged && added.some(({text}) => text === m.text);
             update(trim([
                 ...added.map((message) => ({...message, id: `${time}-${nextId++}`, time, acknowledged: false})),
-                ...getMessages(),
+                ...getMessages().filter((m) => !isRepeated(m)),
             ], time));
         },
         acknowledge: (id: string) => update(getMessages().map((m) => m.id === id ? {...m, acknowledged: true} : m)),
