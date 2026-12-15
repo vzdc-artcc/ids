@@ -3,6 +3,7 @@ import React, {useState} from 'react';
 import {Divider, Grid, Switch, Tooltip, Typography} from "@mui/material";
 import {fetchSuaRequests} from "@/actions/sua";
 import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
 import {formatZuluDate} from "@/lib/date";
@@ -16,6 +17,11 @@ export default function SuaRequestInformation() {
 
     useSocketEvent('sua-activate', (id: string) => setActiveSuas((prev) => prev.includes(id) ? prev : [...prev, id]));
     useSocketEvent('sua-deactivate', (id: string) => setActiveSuas((prev) => prev.filter((suaId) => suaId !== id)));
+
+    useMessageOnChange(suaRequests && Object.fromEntries(suaRequests.map(({id, missionNumber}) =>
+        [id, {missionNumber, active: activeSuas.includes(id)}])), (changes) => changes
+        .filter(({from, to}) => from && to && from.active !== to.active)
+        .map(({to}) => ({text: `SUA #${to?.missionNumber} ${to?.active ? 'ACTIVE' : 'INACTIVE'}`, priority: 'medium'})));
 
     const toggleActiveSuaRequest = (id: string) => {
         if (activeSuas.includes(id)) {

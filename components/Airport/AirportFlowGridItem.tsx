@@ -2,9 +2,13 @@
 import React from 'react';
 import {Airport, AirportRunway} from "@/generated/prisma/client";
 import {Divider, Grid, Stack, Typography} from "@mui/material";
-import {toast} from "react-toastify";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerState} from "@/hooks/useServerState";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
+
+/** For example, ARR ILS/VIS 19C, ILS 19L. Sorted, because the order of the runways is not a change. */
+const describeRunways = (label: string, runways: [identifier: string, types: string[]][]) =>
+    runways.length === 0 ? [] : [`${label} ${runways.map(([identifier, types]) => `${types.join('/')} ${identifier}`).sort().join(', ')}`];
 
 export default function AirportFlowGridItem({airport, runways: serverRunways, small}: {
     airport: Airport,
@@ -16,10 +20,14 @@ export default function AirportFlowGridItem({airport, runways: serverRunways, sm
     const departureRunways = runways.filter((runway) => runway.inUseDepartureTypes.length > 0);
     const arrivalRunways = runways.filter((runway) => runway.inUseApproachTypes.length > 0);
 
-    useSocketEvent(`${airport.facilityId}-flow`, (updatedRunways: AirportRunway[]) => {
-        setRunways(updatedRunways);
-        toast.info(`${airport.icao} flow has been updated.`);
-    });
+    useSocketEvent(`${airport.facilityId}-flow`, (updatedRunways: AirportRunway[]) => setRunways(updatedRunways));
+
+    const flow = [
+        ...describeRunways('ARR', arrivalRunways.map((r) => [r.runwayIdentifier, r.inUseApproachTypes])),
+        ...describeRunways('DEP', departureRunways.map((r) => [r.runwayIdentifier, r.inUseDepartureTypes])),
+    ].join(' ');
+
+    useMessageOnChange({flow}, ([{to}]) => [{text: `${airport.icao} FLOW ${to || 'NONE'}`, priority: 'medium'}]);
 
     if (small) {
         return (

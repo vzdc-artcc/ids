@@ -2,11 +2,12 @@
 import React from 'react';
 import {Button, CircularProgress, Grid, Typography} from "@mui/material";
 import {Refresh} from "@mui/icons-material";
-import {toast} from "react-toastify";
 import {BorderingSector, fetchBorderingSectors} from "@/actions/borderingSectors";
 import {Radar} from "@/generated/prisma/client";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
+import {describeSectorChanges} from "@/lib/messages";
 import type {RadarSectorWithRadar} from "@/types";
 
 interface SectorWithBordering {
@@ -24,10 +25,13 @@ export default function RadarBorderingSectorsGridItem({userId, radar, initialSec
         initialData: initialSectors,
     });
 
-    useSocketEvent('radar-consolidation', () => {
-        refresh();
-        toast.info('Radar consolidations have been updated.  This may or may not include your sectors or bordering sectors.');
-    });
+    useSocketEvent('radar-consolidation', refresh);
+
+    const getSectorName = (sector: RadarSectorWithRadar) =>
+        sector.radarId === radar.id ? sector.identifier : `${sector.radar.facilityId} ${sector.identifier}`;
+
+    useMessageOnChange(borderingSectors ? Object.fromEntries(borderingSectors.map(({sector, status, consolidatedTo}) =>
+        [getSectorName(sector), status === 'open' ? 'OPEN' : consolidatedTo ? getSectorName(consolidatedTo) : 'CLOSED'])) : undefined, describeSectorChanges);
 
     const onlineSectorsOpen = borderingSectors?.filter((sector) => sector.status === "open");
     const onlineSectorsConsolidated = borderingSectors?.filter((sector) => sector.status === "consolidated").map((sector) => sector.consolidatedTo);

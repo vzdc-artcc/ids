@@ -11,7 +11,7 @@ import RadarChartSelector from "@/components/Radar/RadarChartSelector";
 import {Metadata} from "next";
 import MetarLookup from "@/components/Airport/MetarLookup";
 import SuaRequestInformation from "@/components/SuaRequest/SuaRequestInformation";
-import MessageListener from "@/components/Message/MessageListener";
+import MessagesProvider from "@/components/Providers/MessagesProvider";
 import ReleaseRequestInformation from "@/components/ReleaseRequest/ReleaseRequestInformation";
 import RadarConsolidationDialog from "@/components/RadarConsolidation/RadarConsolidationDialog";
 import {getSession, getUserConsolidation} from "@/lib/session";
@@ -78,37 +78,38 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
     const freeHeight = 40;
 
     return (
-        <Grid container columns={12}>
-            <MessageListener facility={id} cid={session.user.cid}/>
-            <Grid size={8} sx={{border: 1, height, position: 'relative'}}>
-                <ScrollableAirportList maxHeight={height - freeHeight}>
-                    {radar.connectedAirports.map((airport) => (
-                        <AirportInformationSmall key={airport.id} airport={airport} runways={airport.runways}
-                                                 height={airportItemHeight}/>
-                    ))}
-                </ScrollableAirportList>
-                <Paper sx={{position: 'absolute', width: '100%', bottom: 0, zIndex: 1}}>
-                    <Grid container columns={10} sx={{height: freeHeight,}}>
-                        <MetarLookup/>
-                        {radar.isEnrouteFacility && <Grid size={5} sx={{border: 1,}}>
-                            <CharlotteLandingDirection/>
-                        </Grid>}
-                    </Grid>
-                </Paper>
+        <MessagesProvider key={id} facility={id} cid={session.user.cid}>
+            <Grid container columns={12}>
+                <Grid size={8} sx={{border: 1, height, position: 'relative'}}>
+                    <ScrollableAirportList maxHeight={height - freeHeight}>
+                        {radar.connectedAirports.map((airport) => (
+                            <AirportInformationSmall key={airport.id} airport={airport} runways={airport.runways}
+                                                     height={airportItemHeight}/>
+                        ))}
+                    </ScrollableAirportList>
+                    <Paper sx={{position: 'absolute', width: '100%', bottom: 0, zIndex: 1}}>
+                        <Grid container columns={10} sx={{height: freeHeight,}}>
+                            <MetarLookup/>
+                            {radar.isEnrouteFacility && <Grid size={5} sx={{border: 1,}}>
+                                <CharlotteLandingDirection/>
+                            </Grid>}
+                        </Grid>
+                    </Paper>
+                </Grid>
+                <TmuGridItem facilityId={id} initialNotices={notices} big/>
+                <RadarChartSelector airports={radar.connectedAirports}/>
+                {radar.isEnrouteFacility ?
+                    <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto'}}>
+                        <ConflictAlerts/>
+                    </Grid> :
+                    <RadarBorderingSectorsGridItem userId={session.user.id} radar={radar}
+                                                   initialSectors={borderingSectors}/>}
+                <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
+                <SuaRequestInformation/>
+                <ButtonsTray radar={radar}/>
+                <Viewer/>
+                <RadarConsolidationDialog hasConsolidation={!!consolidation}/>
             </Grid>
-            <TmuGridItem facilityId={id} initialNotices={notices} big/>
-            <RadarChartSelector airports={radar.connectedAirports}/>
-            {radar.isEnrouteFacility ?
-                <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto'}}>
-                    <ConflictAlerts/>
-                </Grid> :
-                <RadarBorderingSectorsGridItem userId={session.user.id} radar={radar}
-                                               initialSectors={borderingSectors}/>}
-            <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
-            <SuaRequestInformation/>
-            <ButtonsTray radar={radar}/>
-            <Viewer/>
-            <RadarConsolidationDialog hasConsolidation={!!consolidation}/>
-        </Grid>
+        </MessagesProvider>
     );
 }

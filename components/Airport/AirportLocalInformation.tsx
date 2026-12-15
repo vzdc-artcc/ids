@@ -1,11 +1,11 @@
 'use client';
 import React from 'react';
 import {Grid, Tooltip, Typography} from "@mui/material";
-import {toast} from "react-toastify";
 import {Airport} from "@/generated/prisma/client";
 import OnlineControllers from "@/components/Airport/OnlineControllers";
 import {useVatsimFeed} from "@/components/Providers/RealtimeProvider";
 import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerState} from "@/hooks/useServerState";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
 import {getColor} from "@/lib/facilityColor";
@@ -19,10 +19,12 @@ export default function AirportLocalInformation({airport, small}: { airport: Air
         c.callsign.startsWith(airport.iata) && c.facility > 0 && c.facility < 5);
     const [localSplit, setLocalSplit] = useServerState(airport.localSplit);
 
-    useSocketEvent(`${airport.facilityId}-lcl-split`, (updatedSplit: string[]) => {
-        setLocalSplit(updatedSplit);
-        toast.info(`${airport.icao} local split has been updated.`);
-    });
+    useSocketEvent(`${airport.facilityId}-lcl-split`, (updatedSplit: string[]) => setLocalSplit(updatedSplit));
+
+    useMessageOnChange({localSplit}, ([{to}]) => [{
+        text: `${airport.icao} LCL SPLIT ${to?.length ? 'CHANGED' : 'CLEARED'}`,
+        priority: 'low',
+    }]);
 
     if (small) {
         const highest = trainingMode ? undefined : controllers.at(-1);

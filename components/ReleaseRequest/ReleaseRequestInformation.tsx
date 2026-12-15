@@ -1,5 +1,5 @@
 'use client'
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {
     Button,
     Dialog,
@@ -21,20 +21,21 @@ import Form from "next/form";
 import {toast} from "react-toastify";
 import {deleteReleaseRequest, fetchReleaseRequestsFiltered, notifyNewReleaseStatus} from "@/actions/release";
 import FormSaveButton from "@/components/Admin/Form/FormSaveButton";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useNow} from "@/hooks/useNow";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
-import {formatZuluDate} from "@/lib/date";
 import {
     compareByStatus,
+    getReleaseTimeText,
     ReleaseRequestWithStatus,
     ReleaseStatus,
     shouldKeepReleaseRequest,
     withStatus
 } from "@/lib/releaseRequest";
+import type {NewMessage} from "@/lib/messageStore";
 import {socket} from "@/lib/socket";
-import {playSound} from "@/lib/sound";
-import {AIRCRAFT_STATES, QueuedReleaseRequest, ReleaseRequestWithUser} from "@/types";
+import {AIRCRAFT_STATES, QueuedReleaseRequest} from "@/types";
 
 export default function ReleaseRequestInformation({facility, cid, initialRequests}: {
     facility: string,
@@ -53,25 +54,31 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
         .map((rr) => withStatus(rr, now))
         .sort(compareByStatus);
 
-    const isRelevant = (rr: ReleaseRequestWithUser) => rr.startedBy.cid === cid || rr.initFacility === facility;
-
     // Any request can change the queue positions of ours.
     useSocketEvent('new-release-request', refresh);
     useSocketEvent('delete-release-request', refresh);
     useSocketEvent('refresh-release-status', refresh);
-    useSocketEvent('refresh-release', (rr: ReleaseRequestWithUser) => {
-        refresh();
-        if (!isRelevant(rr)) return;
+    useSocketEvent('refresh-release', refresh);
 
-        toast.info(`Release time for ${rr.callsign} updated to ${rr.released ? (rr.releaseTime ? formatZuluDate(rr.releaseTime, true) : 'ANY') : 'NONE'}. `, {
-            autoClose: 60 * 1000,
-            closeOnClick: true,
-            theme: "colored",
-        });
-        playSound('release_time_update');
-    });
+    const deletedByUser = useRef(new Set<string>());
+
+    useMessageOnChange(data && Object.fromEntries(data.map(({id, callsign, released, releaseTime, condition}) =>
+        [id, {callsign, released, releaseTime, condition}])), (changes) => changes.flatMap<NewMessage>(({key, from, to}) => {
+        if (from && to) {
+            return {
+                text: `${to.callsign} REL ${to.released ? getReleaseTimeText(to) : 'REMOVED'}`,
+                priority: 'high',
+                sound: 'release_time_update',
+            };
+        }
+        // Nobody has to act on a request that is deleted after its release time.
+        const isPast = !!from?.released && !!from.releaseTime && from.releaseTime.getTime() < Date.now();
+        if (!from || isPast || deletedByUser.current.has(key)) return [];
+        return {text: `${from.callsign} RELEASE DELETED`, priority: 'high'};
+    }));
 
     const clickDeleteReleaseRequest = async (id: string) => {
+        deletedByUser.current.add(id);
         if (await deleteReleaseRequest(id)) {
             socket.emit('delete-release-request', id);
         }
@@ -154,33 +161,5 @@ const getColor = (status: ReleaseStatus) => {
             return 'white';
         case 'EXPIRED':
             return 'red';
-    }
-}
-
-const getReleaseTimeText = (rr: ReleaseRequestWithStatus): string => {
-    if (!rr.released) {
-        return '-/-';
-    }
-
-    switch (rr.condition) {
-        case 'window':
-            if (!rr.releaseTime) {
-                return 'ANY';
-            } else if (rr.releaseTime && rr.lowerDate && rr.upperDate) {
-                return `${formatZuluDate(rr.lowerDate, true)} - ${formatZuluDate(rr.upperDate, true).substring(2)}`;
-            }
-            return 'ERR';
-        case 'before':
-            if (rr.releaseTime) {
-                return `AIRBORNE BEFORE ${formatZuluDate(rr.releaseTime, true)}`;
-            }
-            return 'ERR';
-        case 'after':
-            if (rr.releaseTime) {
-                return `AIRBORNE AFTER ${formatZuluDate(rr.releaseTime, true)}`;
-            }
-            return 'ERR';
-        default:
-            return 'ERR';
     }
 }

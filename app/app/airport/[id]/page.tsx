@@ -11,7 +11,7 @@ import AirportCharts from "@/components/Airport/AirportCharts";
 import ButtonsTray from "@/components/Tray/ButtonsTray";
 import Viewer from "@/components/Viewer/Viewer";
 import {Metadata} from "next";
-import MessageListener from "@/components/Message/MessageListener";
+import MessagesProvider from "@/components/Providers/MessagesProvider";
 import ReleaseRequestInformation from "@/components/ReleaseRequest/ReleaseRequestInformation";
 import {getSession} from "@/lib/session";
 import {fetchSingleTmu} from "@/actions/tmu";
@@ -59,19 +59,20 @@ export default async function Page({params}: { params: Promise<{ id: string }> }
     ]);
 
     return (
-        <Grid container columns={12}>
-            <AirportAtis icao={airport.icao} atisIntegrationDisabled={airport.disableAutoAtis}/>
-            <AirportFlowGridItem airport={airport} runways={airport.runways}/>
-            <AirportLocalInformation airport={airport}/>
-            <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
-            <TmuGridItem facilityId={id} initialNotices={notices}/>
-            <AirportRadarInformation icao={airport.icao} radars={airport.radars} initialSectors={sectors}/>
-            <Grid size={6} sx={{border: 1, height: 250, overflow: 'auto',}}>
-                <AirportCharts icao={airport.icao}/>
+        <MessagesProvider key={id} facility={id} cid={session.user.cid}>
+            <Grid container columns={12}>
+                <AirportAtis icao={airport.icao} atisIntegrationDisabled={airport.disableAutoAtis}/>
+                <AirportFlowGridItem airport={airport} runways={airport.runways}/>
+                <AirportLocalInformation airport={airport}/>
+                <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
+                <TmuGridItem facilityId={id} initialNotices={notices}/>
+                <AirportRadarInformation icao={airport.icao} radars={airport.radars} initialSectors={sectors}/>
+                <Grid size={6} sx={{border: 1, height: 250, overflow: 'auto',}}>
+                    <AirportCharts icao={airport.icao}/>
+                </Grid>
+                <ButtonsTray airport={airport}/>
+                <Viewer/>
             </Grid>
-            <ButtonsTray airport={airport}/>
-            <Viewer/>
-            <MessageListener facility={id} cid={session.user.cid}/>
-        </Grid>
+        </MessagesProvider>
     );
 }

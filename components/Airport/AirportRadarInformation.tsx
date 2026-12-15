@@ -1,13 +1,14 @@
 'use client';
 import React from 'react';
 import {Box, Grid, Typography} from "@mui/material";
-import {toast} from "react-toastify";
 import {getAirportRelatedConsolidations, SectorStatus} from "@/actions/airport-split";
 import {Radar} from "@/generated/prisma/client";
 import OnlineControllers from "@/components/Airport/OnlineControllers";
 import {useVatsimFeed} from "@/components/Providers/RealtimeProvider";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
+import {describeSectorChanges} from "@/lib/messages";
 import {findControllers} from "@/lib/vatsim";
 
 export default function AirportRadarInformation({icao, radars, initialSectors}: {
@@ -23,10 +24,10 @@ export default function AirportRadarInformation({icao, radars, initialSectors}: 
         initialData: initialSectors,
     });
 
-    useSocketEvent('radar-consolidation', () => {
-        refresh();
-        toast.info('Radar consolidations updated');
-    });
+    useSocketEvent('radar-consolidation', refresh);
+
+    useMessageOnChange(sectors ? Object.fromEntries(sectors.map(({sector, open, consolidatedTo}) =>
+        [sector.identifier, open ? 'OPEN' : consolidatedTo?.identifier || 'CLOSED'])) : undefined, describeSectorChanges);
 
     return (
         <>

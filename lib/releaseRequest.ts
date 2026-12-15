@@ -1,4 +1,5 @@
 import type {ReleaseRequest} from "@/generated/prisma/client";
+import {formatZuluDate} from "@/lib/date";
 import {AIRCRAFT_STATES, QueuedReleaseRequest} from "@/types";
 
 const MINUTE = 60 * 1000;
@@ -55,9 +56,13 @@ const getStatus = (rr: ReleaseRequest, now: number, lowerDate?: Date, upperDate?
     }
 }
 
+const getWindow = ({releaseTime}: Pick<ReleaseRequest, 'releaseTime'>) => releaseTime ? {
+    lowerDate: new Date(releaseTime.getTime() - MINUTE),
+    upperDate: new Date(releaseTime.getTime() + 2 * MINUTE),
+} : {};
+
 export const withStatus = (rr: QueuedReleaseRequest, now: number): ReleaseRequestWithStatus => {
-    const lowerDate = rr.releaseTime ? new Date(rr.releaseTime.getTime() - MINUTE) : undefined;
-    const upperDate = rr.releaseTime ? new Date(rr.releaseTime.getTime() + 2 * MINUTE) : undefined;
+    const {lowerDate, upperDate} = getWindow(rr);
 
     return {...rr, status: getStatus(rr, now, lowerDate, upperDate), lowerDate, upperDate};
 }
@@ -84,5 +89,21 @@ export const isReleaseExpired = (rr: ReleaseRequest, now: number): boolean => {
             return now > rr.releaseTime.getTime();
         default:
             return false;
+    }
+}
+
+export const getReleaseTimeText = (rr: Pick<ReleaseRequest, 'released' | 'releaseTime' | 'condition'>): string => {
+    if (!rr.released) return '-/-';
+
+    const {lowerDate, upperDate} = getWindow(rr);
+    switch (rr.condition) {
+        case 'window':
+            return lowerDate && upperDate ? `${formatZuluDate(lowerDate, true)} - ${formatZuluDate(upperDate, true).substring(2)}` : 'ANY';
+        case 'before':
+            return rr.releaseTime ? `AIRBORNE BEFORE ${formatZuluDate(rr.releaseTime, true)}` : 'ERR';
+        case 'after':
+            return rr.releaseTime ? `AIRBORNE AFTER ${formatZuluDate(rr.releaseTime, true)}` : 'ERR';
+        default:
+            return 'ERR';
     }
 }

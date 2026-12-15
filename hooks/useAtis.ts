@@ -20,5 +20,9 @@ export function useAtis(icao: string) {
         }));
     });
 
-    return resolveAtis(icao, feed, pushed);
+    return {
+        ...resolveAtis(icao, feed, pushed),
+        // There is no feed to wait for in training mode.
+        loaded: trainingMode || !!feed,
+    };
 }
