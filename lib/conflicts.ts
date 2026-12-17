@@ -4,14 +4,8 @@ import type {ConflictAlert} from "@/types/conflict-probing";
 export const getTimeToConflict = ({conflict_time_minutes_ahead: minutes}: Pick<ConflictAlert, 'conflict_time_minutes_ahead'>) =>
     minutes < 0.005 ? 'NOW' : `${Math.max(1, Math.round(minutes))}m`;
 
-/** A label goes behind its aircraft, so that it does not cover the track. Near the edge of the map it goes inwards. */
-export const getLabelSide = ({heading, longitude}: Pick<ConflictAlert, 'heading' | 'longitude'>, [west, , east]: number[]) => {
-    const position = (longitude - west) / (east - west);
-
-    if (position < 0.15) return 'right';
-    if (position > 0.85) return 'left';
-    return heading > 0 && heading < 180 ? 'left' : 'right';
-}
+export const getConflictColor = ({conflict_level}: Pick<ConflictAlert, 'conflict_level'>) =>
+    conflict_level === 'RED' ? '#ff4444' : 'orange';
 
 /** One point for each pair of aircraft that will be too close. Those that already are need none, as they are there. */
 export const getConflictPoints = (alerts: ConflictAlert[]) => {

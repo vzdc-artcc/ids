@@ -1,27 +1,21 @@
 'use client';
 import React, {useState} from 'react';
-import type {FeatureCollection, LineString, Point} from "geojson";
+import type {FeatureCollection, LineString} from "geojson";
 import Map, {Layer, Marker, Source, ViewState} from "react-map-gl/maplibre";
 import {Box, Button, Typography} from "@mui/material";
 import {AirplanemodeActive, Close} from "@mui/icons-material";
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {fetchConflictAlerts} from "@/actions/conflictProbing";
+import AircraftLabels from "@/components/ConflictProbing/AircraftLabels";
 import BoundaryLayers from "@/components/ConflictProbing/BoundaryLayers";
 import {useConflictProbingBoundary} from "@/hooks/useConflictProbingBoundary";
 import {useMountedWhileVisible} from "@/hooks/useMountedWhileVisible";
 import {useServerQuery} from "@/hooks/useServerQuery";
-import {getBounds, getInitialView} from "@/lib/boundary";
-import {getConflictPoints, getLabelSide, getTimeToConflict} from "@/lib/conflicts";
-import type {ConflictAlert, ConflictProbingBoundary} from "@/types/conflict-probing";
+import {getInitialView} from "@/lib/boundary";
+import {getConflictColor, getConflictPoints, getTimeToConflict} from "@/lib/conflicts";
+import type {ConflictAlert} from "@/types/conflict-probing";
 
 const PADDING = 14;
-
-// Offsets from the aircraft, in the order that they are tried. An anchor is the side of the text that is at the aircraft.
-const ABOVE_AND_BELOW = ['bottom', [0, -0.8], 'top', [0, 0.8]] as const;
-const LABEL_LEFT = ['right', [-0.8, 0], ...ABOVE_AND_BELOW, 'left', [0.8, 0]];
-const LABEL_RIGHT = ['left', [0.8, 0], ...ABOVE_AND_BELOW, 'right', [-0.8, 0]];
-
-const getColor = ({conflict_level}: Pick<ConflictAlert, 'conflict_level'>) => conflict_level === 'RED' ? '#ff4444' : 'orange';
 
 /** Shows only the aircraft in a conflict, as the map is small. The other aircraft are on the map of the viewer. */
 export default function ConflictMinimap() {
@@ -63,16 +57,18 @@ export default function ConflictMinimap() {
                 // The page scrolls here too. Double-click zooms in, and with shift it zooms out.
                 scrollZoom={false}
                 dragRotate={false}
+                touchZoomRotate={false}
+                keyboard={false}
                 attributionControl={{
                     compact: true,
                     customAttribution: ['VATSIM ONLY', `© ${new Date().getFullYear()} vZDC`],
                 }}
             >
                 {boundary && <BoundaryLayers boundary={boundary}/>}
-                <AlertLayers alerts={shown} boundary={boundary}/>
+                <Tracks alerts={shown}/>
                 {getConflictPoints(shown).map(({key, longitude, latitude, conflict_level}) => (
                     <Marker key={key} longitude={longitude} latitude={latitude} style={{pointerEvents: 'none',}}>
-                        <Close sx={{display: 'block', fontSize: 14, color: getColor({conflict_level}),}}/>
+                        <Close sx={{display: 'block', fontSize: 14, color: getConflictColor({conflict_level}),}}/>
                     </Marker>
                 ))}
                 {shown.map((aircraft) => (
@@ -82,11 +78,12 @@ export default function ConflictMinimap() {
                             sx={{
                                 display: 'block',
                                 fontSize: 14,
-                                color: getColor(aircraft),
+                                color: getConflictColor(aircraft),
                                 transform: `rotate(${aircraft.heading}deg)`,
                             }}/>
                     </Marker>
                 ))}
+                <AircraftLabels alerts={shown}/>
             </Map>}
             <Typography variant="h6" color={failed ? 'orange' : undefined}
                         sx={{position: 'absolute', top: 0, left: 0, pointerEvents: 'none',}}>
@@ -102,55 +99,21 @@ export default function ConflictMinimap() {
     );
 }
 
-/** The tracks and labels. The map moves labels to where they do not cover each other. */
-function AlertLayers({alerts, boundary}: { alerts: ConflictAlert[], boundary: ConflictProbingBoundary | undefined }) {
-
-    const bounds = boundary ? getBounds(boundary) : [-180, -90, 180, 90];
+function Tracks({alerts}: { alerts: ConflictAlert[] }) {
 
     const tracks: FeatureCollection<LineString> = {
         type: 'FeatureCollection',
         features: alerts.map((aircraft) => ({
             type: 'Feature',
-            properties: {color: getColor(aircraft)},
+            properties: {color: getConflictColor(aircraft)},
             geometry: {type: 'LineString', coordinates: aircraft.track},
-        })),
-    };
-    const labels: FeatureCollection<Point> = {
-        type: 'FeatureCollection',
-        features: alerts.map((aircraft) => ({
-            type: 'Feature',
-            properties: {
-                color: getColor(aircraft),
-                text: `${aircraft.callsign} ${getTimeToConflict(aircraft)}`,
-                side: getLabelSide(aircraft, bounds),
-                // The most urgent ones get their place first.
-                order: aircraft.conflict_time_minutes_ahead + (aircraft.conflict_level === 'RED' ? 0 : 100),
-            },
-            geometry: {type: 'Point', coordinates: [aircraft.longitude, aircraft.latitude]},
         })),
     };
 
     return (
-        <>
-            <Source id="tracks" type="geojson" data={tracks}>
-                <Layer id="tracks" type="line"
-                       paint={{'line-color': ['get', 'color'], 'line-width': 1, 'line-opacity': 0.8}}/>
-            </Source>
-            <Source id="labels" type="geojson" data={labels}>
-                <Layer id="labels" type="symbol"
-                       layout={{
-                           'text-field': ['get', 'text'],
-                           'text-font': ['Open Sans Bold'],
-                           'text-size': 11,
-                           'text-max-width': 100,
-                           'text-variable-anchor-offset': ['match', ['get', 'side'], 'left', ['literal', LABEL_LEFT], ['literal', LABEL_RIGHT]],
-                           'text-justify': 'auto',
-                           // Rather on top of each other than missing.
-                           'text-overlap': 'always',
-                           'symbol-sort-key': ['get', 'order'],
-                       }}
-                       paint={{'text-color': ['get', 'color'], 'text-halo-color': 'black', 'text-halo-width': 1.5}}/>
-            </Source>
-        </>
+        <Source id="tracks" type="geojson" data={tracks}>
+            <Layer id="tracks" type="line"
+                   paint={{'line-color': ['get', 'color'], 'line-width': 1, 'line-opacity': 0.8}}/>
+        </Source>
     );
 }
