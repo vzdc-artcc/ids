@@ -13,6 +13,7 @@ import RadarSettings from "@/components/Viewer/RadarSettings";
 import Consolidation from "@/components/Viewer/Consolidation";
 import ReleaseWindow from "@/components/Viewer/ReleaseWindow";
 import ConflictProbingInformation from "@/components/ConflictProbing/ConflictProbingInformation";
+import AircraftLookup from "@/components/Viewer/AircraftLookup";
 import CallsignLookup from "@/components/Viewer/CallsignLookup";
 import ViewerButton from "@/components/Viewer/ViewerButton";
 import {SlotParams, useViewer, VIEWER_SLOTS} from "@/hooks/useViewer";
@@ -26,6 +27,7 @@ const DISPLAY_LABELS: Record<string, string> = {
     sop: 'SOP',
     prd: 'PRD',
     cs: 'C/S',
+    acft: 'ACFT',
     airspace: 'ARPSC',
     'set-airport': 'ARP/SET',
     'set-radar': 'RDR/SET',
@@ -107,6 +109,8 @@ function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
             return <PreferredRoutes startAirport={startAirport}/>;
         case 'cs':
             return <CallsignLookup/>;
+        case 'acft':
+            return <AircraftLookup/>;
         case 'airspace':
             return <Airspace/>;
         case 'set-airport':

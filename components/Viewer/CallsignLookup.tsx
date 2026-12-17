@@ -1,24 +1,18 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {getCallsign} from "@/actions/callsign";
 import {Box, Divider, TextField, Typography} from "@mui/material";
+import {useDebounced} from "@/hooks/useDebounced";
 import {useServerQuery} from "@/hooks/useServerQuery";
-
-const DEBOUNCE_MS = 200;
 
 export default function CallsignLookup() {
 
     const [callsign, setCallsign] = useState<string>('');
-    const [query, setQuery] = useState<string>('');
+    const query = useDebounced(callsign.trim());
     // Null means that the callsign does not exist, undefined that it is still loading.
     const {data: result} = useServerQuery(`callsign-${query}`, async () => await getCallsign(query) ?? null, {
         enabled: query.length > 0,
     });
-
-    useEffect(() => {
-        const timeoutId = setTimeout(() => setQuery(callsign.trim()), DEBOUNCE_MS);
-        return () => clearTimeout(timeoutId);
-    }, [callsign]);
 
     return (
         <Box sx={{mx: 1,}}>

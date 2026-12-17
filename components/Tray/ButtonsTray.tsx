@@ -36,6 +36,7 @@ export default function ButtonsTray({airport, radar,}: { airport?: Airport, rada
                 <ViewerButton color="success"
                               href={hrefToLoad({viewer: 'prd', startAirport: airport?.iata})}>PRD</ViewerButton>
                 <ViewerButton color="success" href={hrefToLoad({viewer: 'cs'})}>C/S</ViewerButton>
+                <ViewerButton color="success" href={hrefToLoad({viewer: 'acft'})}>ACFT</ViewerButton>
                 <ViewerButton color="secondary" href={hrefToLoad({viewer: 'sop', facility})}>SOP</ViewerButton>
                 <ViewerButton color="secondary"
                               href={hrefToLoad({viewer: 'url', url: PUBLICATIONS_URL, urlName: 'PUB'})}
