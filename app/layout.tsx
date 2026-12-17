@@ -8,7 +8,6 @@ import {ToastContainer} from "react-toastify";
 import {Box, Container, Typography} from "@mui/material";
 import Script from "next/script";
 import {Metadata} from "next";
-import {getSession, getUserConsolidation} from "@/lib/session";
 import RealtimeProvider from "@/components/Providers/RealtimeProvider";
 import LoginButton from "@/components/Navbar/LoginButton";
 
@@ -30,16 +29,13 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
 
-    const session = await getSession();
-    const myRadarConsolidation = session && await getUserConsolidation(session.user.id);
-
   return (
     <html lang="en" className={roboto.variable}>
       <body>
           <AppRouterCacheProvider>
               <ThemeProvider theme={theme}>
                   <RealtimeProvider>
-                      <Navbar activeConsol={myRadarConsolidation} />
+                      <Navbar/>
                       <Container maxWidth="xl" sx={{display: {xs: 'inherit', lg: 'none'}, m: 2,}}>
                           <Typography variant="h6" textAlign="center">The I.D.S. is not made for smaller screen sizes. Please
                               increase your screen size or zoom out to access the IDS.</Typography>

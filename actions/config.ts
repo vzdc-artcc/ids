@@ -4,7 +4,6 @@ import {
     Airport,
     AirportRunway,
     AirspaceDiagram,
-    DefaultRadarConsolidation,
     Facility,
     FlowPreset,
     FlowPresetRunway,
@@ -18,9 +17,6 @@ import {UTApi} from "uploadthing/server";
 
 type RadarWithConnectedAirports = Radar & { connectedAirports: { id: string, }[], };
 type RadarSectorWithBorderingSectors = RadarSector & { borderingSectors: { id: string, }[], };
-type DefaultRadarConsolidationWithSecondarySectors = DefaultRadarConsolidation & {
-    secondarySectors: { id: string, }[],
-};
 
 export type ConfigFile = {
     facilities: Facility[];
@@ -30,7 +26,6 @@ export type ConfigFile = {
     radarSectors: RadarSectorWithBorderingSectors[];
     flowPresets: FlowPreset[];
     flowPresetRunways: FlowPresetRunway[];
-    defaultRadarConsolidations: DefaultRadarConsolidationWithSecondarySectors[];
     airspaceDiagrams: AirspaceDiagram[];
 }
 
@@ -51,7 +46,6 @@ export const importConfigFile = async (zipFile: Uint8Array) => {
     await prisma.radarSector.deleteMany();
     await prisma.flowPreset.deleteMany();
     await prisma.flowPresetRunway.deleteMany();
-    await prisma.defaultRadarConsolidation.deleteMany();
     await prisma.airspaceDiagram.deleteMany();
 
     await prisma.facility.createMany({
@@ -69,6 +63,8 @@ export const importConfigFile = async (zipFile: Uint8Array) => {
         data: config.radarSectors.map(radarSector => ({
             ...radarSector,
             borderingSectors: undefined,
+            // Only in old exports, and points to a table that is no longer imported.
+            defaultRadarConsolidationId: undefined,
         })),
     });
 
@@ -86,13 +82,6 @@ export const importConfigFile = async (zipFile: Uint8Array) => {
 
     await prisma.flowPresetRunway.createMany({
         data: config.flowPresetRunways,
-    });
-
-    await prisma.defaultRadarConsolidation.createMany({
-        data: config.defaultRadarConsolidations.map(consolidation => ({
-            ...consolidation,
-            secondarySectors: undefined,
-        })),
     });
 
     const airspaceImages = zip.folder("airspace-images");
@@ -132,19 +121,6 @@ export const importConfigFile = async (zipFile: Uint8Array) => {
             data: {
                 connectedAirports: {
                     connect: radar.connectedAirports,
-                },
-            },
-        });
-    }
-
-    for (const consolidation of config.defaultRadarConsolidations) {
-        await prisma.defaultRadarConsolidation.update({
-            where: {
-                id: consolidation.id,
-            },
-            data: {
-                secondarySectors: {
-                    connect: consolidation.secondarySectors,
                 },
             },
         });

@@ -6,16 +6,15 @@ import AppPickerMenu from "@/components/AppPicker/AppPickerMenu";
 import config from '@/package.json' with {type: 'json'};
 import {getIsStaff, getSession} from "@/lib/session";
 import Link from "next/link";
-import type {Consolidation} from "@/types";
-import NavConsolidationDeleteButton from "@/components/Navbar/NavConsolidationDeleteButton";
-import DataStatus from "@/components/Navbar/DataStatus";
+import NavPosition from "@/components/Navbar/NavPosition";
+import DataStatus, {RealtimeStatus} from "@/components/Navbar/DataStatus";
 import {StatusLine, StatusSection} from "@/components/Navbar/StatusSection";
 import Clock from "@/components/Navbar/Clock";
 
 const {DEV_MODE} = process.env;
 const TRAINING_MODE = process.env['TRAINING_MODE'] === 'true';
 
-export default async function Navbar({activeConsol}: {activeConsol?: Consolidation | null}) {
+export default async function Navbar() {
 
     const session = await getSession();
     const isStaff = !!session && await getIsStaff(session.user.cid);
@@ -32,17 +31,14 @@ export default async function Navbar({activeConsol}: {activeConsol?: Consolidati
                             ? <StatusLine color="limegreen">DEV BUILD</StatusLine>
                             : <StatusLine color="text.secondary">IDS & ERIDS v{config.version}</StatusLine>}
                     </StatusSection>
-                    {session && <StatusSection>
-                        {activeConsol ? <>
-                            <StatusLine color="gold">
-                                {activeConsol.primarySector.radar.facilityId} - {activeConsol.primarySector.identifier}
-                                <NavConsolidationDeleteButton id={activeConsol.id}/>
-                            </StatusLine>
-                            <StatusLine color="text.secondary">+{activeConsol.secondarySectors.length} SECTORS</StatusLine>
-                        </> : <StatusLine color="red">NO CONSOL</StatusLine>}
+                    {session && !TRAINING_MODE && <StatusSection>
+                        <NavPosition cid={session.user.cid}/>
                     </StatusSection>}
                     <StatusSection>
                         <DataStatus/>
+                    </StatusSection>
+                    <StatusSection>
+                        <RealtimeStatus/>
                     </StatusSection>
                     {TRAINING_MODE && <StatusSection>
                         <StatusLine color="hotpink">TRAINING USE ONLY</StatusLine>

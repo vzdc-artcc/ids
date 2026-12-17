@@ -13,15 +13,14 @@ import MetarLookup from "@/components/Airport/MetarLookup";
 import SuaRequestInformation from "@/components/SuaRequest/SuaRequestInformation";
 import MessagesProvider from "@/components/Providers/MessagesProvider";
 import ReleaseRequestInformation from "@/components/ReleaseRequest/ReleaseRequestInformation";
-import RadarConsolidationDialog from "@/components/RadarConsolidation/RadarConsolidationDialog";
-import {getSession, getUserConsolidation} from "@/lib/session";
+import {getSession} from "@/lib/session";
 import ConflictMinimap from "@/components/ConflictProbing/ConflictMinimap";
-import RadarBorderingSectorsGridItem from "@/components/Radar/RadarBorderingSectorsGridItem";
+import RadarPositions from "@/components/Radar/RadarPositions";
 import CharlotteLandingDirection from "@/components/Custom/CharlotteLandingDirection";
 import ScrollableAirportList from "@/components/Radar/ScrollableAirportList";
 import {fetchSingleTmu} from "@/actions/tmu";
-import {fetchBorderingSectors} from "@/actions/borderingSectors";
 import {fetchReleaseRequestsFiltered} from "@/actions/release";
+import {getRadarAreas} from "@/lib/neighbors";
 
 // Every airport needs a link, so those without an SOP have the page with all publications.
 const NO_SOP_LINK = 'https://vzdc.org/publications/downloads';
@@ -69,11 +68,10 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         return null;
     }
 
-    const [notices, borderingSectors, releaseRequests, consolidation, airportsWithSop] = await Promise.all([
+    const [notices, areas, releaseRequests, airportsWithSop] = await Promise.all([
         fetchSingleTmu(id),
-        radar.isEnrouteFacility ? null : fetchBorderingSectors(session.user.id, radar.id),
+        radar.isEnrouteFacility ? [] : getRadarAreas(id),
         fetchReleaseRequestsFiltered(session.user.cid, id),
-        getUserConsolidation(session.user.id),
         prisma.airport.findMany({
             where: {sopLink: {notIn: ['', NO_SOP_LINK]}},
             select: {icao: true, facilityId: true},
@@ -106,17 +104,13 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                 <TmuGridItem facilityId={id} initialNotices={notices} big/>
                 <RadarChartSelector airports={radar.connectedAirports} sopFacilities={Object.fromEntries(
                     airportsWithSop.map(({icao, facilityId}) => [icao, facilityId]))}/>
-                {radar.isEnrouteFacility ?
-                    <Grid size={3} height={350} sx={{border: 1,}}>
-                        <ConflictMinimap/>
-                    </Grid> :
-                    <RadarBorderingSectorsGridItem userId={session.user.id} radar={radar}
-                                                   initialSectors={borderingSectors}/>}
+                <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto',}}>
+                    {radar.isEnrouteFacility ? <ConflictMinimap/> : <RadarPositions areas={areas}/>}
+                </Grid>
                 <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
                 <SuaRequestInformation/>
                 <ButtonsTray radar={radar}/>
                 <Viewer/>
-                <RadarConsolidationDialog hasConsolidation={!!consolidation}/>
             </Grid>
         </MessagesProvider>
     );

@@ -4,14 +4,13 @@ import type {MessagePriority, NewMessage} from "@/lib/messageStore";
 // Above this number, one line has the count instead.
 const MAX_NOTICE_MESSAGES = 3;
 
-/** For sectors with the status OPEN, CLOSED, or the name of the sector that they are consolidated to. */
-export const describeSectorChanges = (changes: Change<string>[]): NewMessage[] => {
-    // Sectors that were not shown before are not news, only a different selection.
-    const changed = changes.filter(({from, to}) => from && to);
-    if (changed.length === 0) return [];
-
-    const sectors = changed.map(({key, to}) => to === 'OPEN' || to === 'CLOSED' ? `${key} ${to}` : `${key} -> ${to}`);
-    return [{text: `RADAR ${sectors.join(', ')}`, priority: 'low'}];
+/** For the names of the radar positions that were open before, and that are open now. */
+export const describePositionChanges = (before: string[] = [], now: string[] = []): NewMessage[] => {
+    const changed = [
+        ...now.filter((name) => !before.includes(name)).map((name) => `${name} OPEN`),
+        ...before.filter((name) => !now.includes(name)).map((name) => `${name} CLOSED`),
+    ];
+    return changed.length > 0 ? [{text: `RADAR ${changed.join(', ')}`, priority: 'low'}] : [];
 }
 
 type Notice = { message: string, expiresAt: Date | null };

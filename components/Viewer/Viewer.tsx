@@ -10,7 +10,6 @@ import PreferredRoutes from "@/components/Viewer/PreferredRoutes";
 import Airspace from "@/components/Viewer/Airspace";
 import AirportSettings from "@/components/Viewer/AirportSettings";
 import RadarSettings from "@/components/Viewer/RadarSettings";
-import Consolidation from "@/components/Viewer/Consolidation";
 import ReleaseWindow from "@/components/Viewer/ReleaseWindow";
 import ConflictProbingInformation from "@/components/ConflictProbing/ConflictProbingInformation";
 import AircraftLookup from "@/components/Viewer/AircraftLookup";
@@ -32,7 +31,6 @@ const DISPLAY_LABELS: Record<string, string> = {
     airspace: 'ARPSC',
     'set-airport': 'ARP/SET',
     'set-radar': 'RDR/SET',
-    consol: 'CONSOL',
     rel: 'REL',
 };
 
@@ -126,8 +124,6 @@ function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
             return <AirportSettings/>;
         case 'set-radar':
             return <RadarSettings/>;
-        case 'consol':
-            return <Consolidation/>;
         case 'rel':
             return <ReleaseWindow facilityId={facility || ''}/>;
         default:

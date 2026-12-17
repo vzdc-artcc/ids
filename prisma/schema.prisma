@@ -203,6 +203,8 @@ model RadarSector {
   defaultRadarConsolidationId String?
 }
 
+// Nothing uses this model and DefaultRadarConsolidation anymore: the website has the splits of events. They stay until no
+// older version of the IDS runs, then a migration can drop them together with RadarSector.defaultRadarConsolidationId.
 model RadarConsolidation {
   id               String        @id @default(cuid())
   user             User          @relation(fields: [userId], references: [id])

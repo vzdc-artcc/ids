@@ -92,7 +92,7 @@ export default function RadarTable() {
                 <DeleteButton key={params.row.id} id={params.row.identifier} label="Delete Radar"
                               deleteFunction={deleteFacility}
                               onSuccess={() => toast.success('Radar deleted successfully!')}
-                              warningMessage="Deleting this radar will remove all associated sectors, positions, and consolidations. Click again to confirm."/>,
+                              warningMessage="Deleting this radar will remove all associated sectors and positions. Click again to confirm."/>,
             ],
         }
     ];

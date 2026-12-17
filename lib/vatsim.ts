@@ -1,4 +1,4 @@
-import type {AtisUpdate, VatsimController, VatsimFeed} from "@/types";
+import type {AtisUpdate, VatsimFeed} from "@/types";
 
 // How long an ATIS pushed by vATIS is preferred over the one in the VATSIM data feed.
 const VATIS_FRESH_MS = 10 * 60 * 1000;
@@ -14,11 +14,6 @@ export type PushedAtis = {
     atis: AtisUpdate,
     receivedDuring?: string,
 }
-
-export const findControllers = (feed: VatsimFeed | undefined, matches: (controller: VatsimController) => boolean) =>
-    (feed?.controllers || [])
-        .filter(matches)
-        .sort((a, b) => a.facility - b.facility || a.callsign.localeCompare(b.callsign));
 
 const getFeedAtis = (feed: VatsimFeed, icao: string): AtisSet => {
     const result: AtisSet = {};

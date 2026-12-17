@@ -6,14 +6,6 @@ import {log} from "@/actions/log";
 import {Prisma, Radar} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 
-export const fetchAllRadarSectors = async () => {
-    return prisma.radarSector.findMany({
-        include: {
-            radar: true,
-        },
-    });
-}
-
 export const fetchRadarSectors = async (radar: Radar, pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
     const orderBy: Prisma.RadarSectorOrderByWithRelationInput = {};
     if (sort.length > 0) {
