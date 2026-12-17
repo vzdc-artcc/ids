@@ -102,7 +102,7 @@ function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
         case 'wx':
             return <Weather/>;
         case 'sop':
-            return <SopViewer defaultFacility={facility}/>;
+            return <SopViewer facility={facility}/>;
         case 'prd':
             return <PreferredRoutes startAirport={startAirport}/>;
         case 'cs':

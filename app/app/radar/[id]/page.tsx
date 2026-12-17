@@ -66,11 +66,15 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         return null;
     }
 
-    const [notices, borderingSectors, releaseRequests, consolidation] = await Promise.all([
+    const [notices, borderingSectors, releaseRequests, consolidation, airportsWithSop] = await Promise.all([
         fetchSingleTmu(id),
         radar.isEnrouteFacility ? null : fetchBorderingSectors(session.user.id, radar.id),
         fetchReleaseRequestsFiltered(session.user.cid, id),
         getUserConsolidation(session.user.id),
+        prisma.airport.findMany({
+            where: {sopLink: {not: ''}},
+            select: {icao: true, facilityId: true},
+        }),
     ]);
 
     const height = 250;
@@ -97,7 +101,8 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                     </Paper>
                 </Grid>
                 <TmuGridItem facilityId={id} initialNotices={notices} big/>
-                <RadarChartSelector airports={radar.connectedAirports}/>
+                <RadarChartSelector airports={radar.connectedAirports} sopFacilities={Object.fromEntries(
+                    airportsWithSop.map(({icao, facilityId}) => [icao, facilityId]))}/>
                 {radar.isEnrouteFacility ?
                     <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto'}}>
                         <ConflictAlerts/>
