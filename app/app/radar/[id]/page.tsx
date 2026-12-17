@@ -23,6 +23,9 @@ import {fetchSingleTmu} from "@/actions/tmu";
 import {fetchBorderingSectors} from "@/actions/borderingSectors";
 import {fetchReleaseRequestsFiltered} from "@/actions/release";
 
+// Every airport needs a link, so those without an SOP have the page with all publications.
+const NO_SOP_LINK = 'https://vzdc.org/publications/downloads';
+
 export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
     const params = await props.params;
     const {id} = params;
@@ -72,7 +75,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         fetchReleaseRequestsFiltered(session.user.cid, id),
         getUserConsolidation(session.user.id),
         prisma.airport.findMany({
-            where: {sopLink: {not: ''}},
+            where: {sopLink: {notIn: ['', NO_SOP_LINK]}},
             select: {icao: true, facilityId: true},
         }),
     ]);
