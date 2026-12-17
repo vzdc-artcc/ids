@@ -1,3 +1,5 @@
+import type {FeatureCollection, Polygon} from "geojson";
+
 export type Aircraft = {
     callsign: string;
     latitude: number;
@@ -35,7 +37,12 @@ export type AlertAircraft = Aircraft & {
     conflict_level: 'YELLOW' | 'RED';
 }
 
-export type ConflictAlert = Pick<AlertAircraft, 'callsign' | 'conflict_level' | 'conflict_time_minutes_ahead'>;
+/** What the minimap shows of an aircraft. */
+export type ConflictAlert = Pick<AlertAircraft, 'callsign' | 'conflicting_callsign' | 'conflict_level'
+    | 'conflict_time_minutes_ahead' | 'latitude' | 'longitude' | 'altitude' | 'heading'> & {
+    /** The predicted [longitude, latitude] positions until the conflict. */
+    track: [number, number][];
+}
 
 export type ConflictProbingResponse = {
     alerts: AlertAircraft[];
@@ -43,7 +50,12 @@ export type ConflictProbingResponse = {
     timestamp: number;
 }
 
-export type ConflictProbingConfigResponse = Record<string, unknown> & {
-    BOTTOM_LEFT_LIMIT: [number, number],
-    TOP_RIGHT_LIMIT: [number, number],
-};
+export type ConflictProbingConfigResponse = Record<string, unknown>;
+
+/** The area that is probed. Its polygons can overlap, as the area depends on the altitude. */
+export type ConflictProbingBoundary = FeatureCollection<Polygon, {
+    artcc: string;
+    structure: 'LOW' | 'HIGH';
+    floor_ft: number | null;
+    ceiling_ft: number | null;
+}>;

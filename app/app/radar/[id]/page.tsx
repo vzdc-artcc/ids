@@ -15,7 +15,7 @@ import MessagesProvider from "@/components/Providers/MessagesProvider";
 import ReleaseRequestInformation from "@/components/ReleaseRequest/ReleaseRequestInformation";
 import RadarConsolidationDialog from "@/components/RadarConsolidation/RadarConsolidationDialog";
 import {getSession, getUserConsolidation} from "@/lib/session";
-import ConflictAlerts from "@/components/ConflictProbing/ConflictAlerts";
+import ConflictMinimap from "@/components/ConflictProbing/ConflictMinimap";
 import RadarBorderingSectorsGridItem from "@/components/Radar/RadarBorderingSectorsGridItem";
 import CharlotteLandingDirection from "@/components/Custom/CharlotteLandingDirection";
 import ScrollableAirportList from "@/components/Radar/ScrollableAirportList";
@@ -107,8 +107,8 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                 <RadarChartSelector airports={radar.connectedAirports} sopFacilities={Object.fromEntries(
                     airportsWithSop.map(({icao, facilityId}) => [icao, facilityId]))}/>
                 {radar.isEnrouteFacility ?
-                    <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto'}}>
-                        <ConflictAlerts/>
+                    <Grid size={3} height={350} sx={{border: 1,}}>
+                        <ConflictMinimap/>
                     </Grid> :
                     <RadarBorderingSectorsGridItem userId={session.user.id} radar={radar}
                                                    initialSectors={borderingSectors}/>}

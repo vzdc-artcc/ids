@@ -1,8 +1,8 @@
 import React from 'react';
-import {ConflictAlert} from "@/types/conflict-probing";
+import {AlertAircraft} from "@/types/conflict-probing";
 import {Card, CardContent, Typography} from "@mui/material";
 
-export default function AlertsWindow({alerts}: { alerts: ConflictAlert[] }) {
+export default function AlertsWindow({alerts}: { alerts: AlertAircraft[] }) {
 
     const redAlerts = alerts.filter(alert => alert.conflict_level === 'RED').sort(
         (a, b) => a.conflict_time_minutes_ahead - b.conflict_time_minutes_ahead

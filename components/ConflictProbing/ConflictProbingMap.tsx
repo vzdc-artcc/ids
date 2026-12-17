@@ -1,12 +1,13 @@
 'use client';
 import React, {useState} from 'react';
-import {Aircraft, AlertAircraft, ConflictProbingConfigResponse} from "@/types/conflict-probing";
+import {Aircraft, AlertAircraft, ConflictProbingBoundary} from "@/types/conflict-probing";
 import {Box, Tooltip} from "@mui/material";
-import {FeatureCollection} from "geojson";
-import Map, {Layer, Marker, Source} from "react-map-gl/maplibre";
+import Map, {Marker, ViewState} from "react-map-gl/maplibre";
 import {AirplanemodeActive, Circle, Close} from "@mui/icons-material";
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {useMountedWhileVisible} from "@/hooks/useMountedWhileVisible";
+import {getBounds, getInitialView} from "@/lib/boundary";
+import BoundaryLayers from "@/components/ConflictProbing/BoundaryLayers";
 
 export type MapOptions = {
     showAlertsOnly: boolean;
@@ -19,47 +20,18 @@ export type MapOptions = {
     showNextWaypoint: boolean;
 }
 
-export default function ConflictProbingMap({alerts, nonAlerts, config, mapOptions}: {
+export default function ConflictProbingMap({alerts, nonAlerts, boundary, mapOptions}: {
     alerts: AlertAircraft[];
     nonAlerts: Aircraft[],
-    config: ConflictProbingConfigResponse,
+    boundary: ConflictProbingBoundary | undefined,
     mapOptions: MapOptions
 }) {
 
-    const bottomLeft = config.BOTTOM_LEFT_LIMIT;
-    const topRight = config.TOP_RIGHT_LIMIT;
-
-    const sw: [number, number] = [bottomLeft[1], bottomLeft[0]];
-    const ne: [number, number] = [topRight[1], topRight[0]];
-    const se = [ne[0], sw[1]];
-    const nw = [sw[0], ne[1]];
+    const bounds = boundary && getBounds(boundary);
 
     // The map is destroyed while its viewer is hidden, so remember where it was.
     const showMap = useMountedWhileVisible();
-    const [viewState, setViewState] = useState({
-        longitude: (sw[0] + ne[0]) / 2,
-        latitude: (sw[1] + ne[1]) / 2,
-        zoom: 3,
-    });
-
-    const maskGeoJson: FeatureCollection = {
-        type: 'FeatureCollection',
-        features: [
-            {
-                type: 'Feature',
-                properties: {},
-                geometry: {
-                    type: 'Polygon',
-                    coordinates: [[
-                        [-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90],
-                    ], [
-                        sw, se, ne, nw, sw
-                    ]],
-                },
-            },
-        ],
-    };
-
+    const [viewState, setViewState] = useState<ViewState>();
 
     const alertPoints = alerts.map((aircraft) => (
         <div key={`alert-aircraft-${aircraft.callsign}`}>
@@ -156,24 +128,15 @@ export default function ConflictProbingMap({alerts, nonAlerts, config, mapOption
             {showMap && <Map
                     style={{width: '100%', height: '100%'}}
                     mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
-                    initialViewState={viewState}
+                    initialViewState={viewState ?? getInitialView(boundary, 24)}
                     onMoveEnd={(e) => setViewState(e.viewState)}
                 >
-                    <Source id="mask" type="geojson" data={maskGeoJson}>
-                        <Layer
-                            id="mask-layer"
-                            type="fill"
-                            paint={{
-                                'fill-color': 'rgba(0,0,0,0.8)',
-                                'fill-opacity': 0.6,
-                            }}
-                        />
-                    </Source>
+                    {boundary && <BoundaryLayers boundary={boundary}/>}
                     {pointsToShow}
 
-                    <Marker
-                        longitude={sw[0]}
-                        latitude={sw[1] - 0.5}
+                    {bounds && <Marker
+                        longitude={bounds[0]}
+                        latitude={bounds[1]}
                         anchor="top-left"
                     >
                         <Box
@@ -188,7 +151,7 @@ export default function ConflictProbingMap({alerts, nonAlerts, config, mapOption
                         >
                             VATSIM
                         </Box>
-                    </Marker>
+                    </Marker>}
                 </Map>}
         </Box>
     );
