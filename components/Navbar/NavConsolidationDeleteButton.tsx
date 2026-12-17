@@ -16,7 +16,7 @@ export default function NavConsolidationDeleteButton({ id }: {id: string}) {
 
     return (
         <Tooltip title="Close Position">
-            <IconButton color="error" size="small" onClick={handleDelete} sx={{ml: 1,}}><DeleteForever
+            <IconButton color="error" size="small" onClick={handleDelete} sx={{ml: 'auto', p: 0,}}><DeleteForever
                 fontSize="inherit"/></IconButton>
         </Tooltip>
     );
