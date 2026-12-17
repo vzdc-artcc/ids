@@ -8,9 +8,11 @@ import NoticeText from "@/components/Tmu/NoticeText";
 import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useNow} from "@/hooks/useNow";
 import {useServerQuery} from "@/hooks/useServerQuery";
+import {useSigmets} from "@/hooks/useSigmets";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
 import {describeNoticeChanges} from "@/lib/messages";
 import {isNoticeExpired, sortNotices} from "@/lib/ntml";
+import {describeNewSigmets} from "@/lib/sigmet";
 
 export default function TmuGridItem({facilityId, initialNotices, big}: {
     facilityId: string,
@@ -31,6 +33,12 @@ export default function TmuGridItem({facilityId, initialNotices, big}: {
     useMessageOnChange(
         notices && Object.fromEntries(notices.map(({id, message, expiresAt}) => [id, {message, expiresAt}])),
         describeNoticeChanges,
+    );
+
+    const sigmets = useSigmets();
+    useMessageOnChange(
+        sigmets && Object.fromEntries(sigmets.filter(({region}) => region === 'Eastern').map((sigmet) => [sigmet.id, sigmet])),
+        describeNewSigmets,
     );
 
     return (
