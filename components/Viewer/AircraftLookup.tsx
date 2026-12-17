@@ -26,7 +26,7 @@ export default function AircraftLookup() {
     });
 
     return (
-        <Box sx={{mx: 1,}}>
+        <Box>
             <Typography variant="h6" gutterBottom>Aircraft Type Lookup</Typography>
             <TextField size="small" variant="filled" label="Type or name" placeholder="Ex. B738, caravan, boeing 757"
                        fullWidth value={input} onChange={(e) => setInput(e.target.value)}/>
@@ -70,7 +70,7 @@ function AircraftRow({aircraft}: { aircraft: AircraftType }) {
             <TableCell title={otherNames.length > 0 ? models.join('\n') : undefined}>
                 {name} <Typography component="span" variant="caption" color="text.secondary">{details}</Typography>
             </TableCell>
-            <TableCell>{engines || '-'}</TableCell>
+            <TableCell sx={{whiteSpace: 'nowrap',}}>{engines || '-'}</TableCell>
             <TableCell sx={{fontWeight: 'bold', color: 'cyan',}}>{cwt || '-'}</TableCell>
             <TableCell sx={{color: weight === 'HEAVY' || weight === 'SUPER' ? 'orange' : undefined,}}>{weight || '-'}</TableCell>
             <TableCell>{icaoWake.toUpperCase() || '-'}</TableCell>

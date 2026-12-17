@@ -32,6 +32,11 @@ const describeEngines = (count: string, type: string, aircraftClass: string) => 
 
 let aircraftTypes: Promise<AircraftType[]> | undefined;
 
+const loadAircraftTypes = () => aircraftTypes ??= readAircraftTypes().catch((error) => {
+    aircraftTypes = undefined;
+    throw error;
+});
+
 // From Appendix A of FAA Order JO 7360.1K, Aircraft Type Designators.
 const readAircraftTypes = async (): Promise<AircraftType[]> => {
     const csv = await readFile(join(process.cwd(), 'aircraft', 'aircraft.csv'), 'utf-8');
@@ -56,6 +61,10 @@ const readAircraftTypes = async (): Promise<AircraftType[]> => {
 // So that "crj900" finds the CRJ-900.
 const normalize = (text: string) => text.toUpperCase().replaceAll('-', '');
 
+/** Null if there is no aircraft with this designator. */
+export const getAircraftType = async (designator: string): Promise<AircraftType | null> =>
+    (await loadAircraftTypes()).find((aircraft) => aircraft.designator === designator) ?? null;
+
 /**
  * Finds aircraft by designator ("B738") or by words of the name ("caravan", "boeing 757").
  * Designators that match come first. A model that matches is moved to the start of its list.
@@ -64,15 +73,10 @@ export const searchAircraftTypes = async (query: string): Promise<{ results: Air
     const search = normalize(query.trim());
     if (!search) return {results: [], total: 0};
 
-    aircraftTypes ??= readAircraftTypes().catch((error) => {
-        aircraftTypes = undefined;
-        throw error;
-    });
-
     const words = search.split(/\s+/);
     const matchesName = (model: string) => words.every((word) => normalize(model).includes(word));
 
-    const matches = (await aircraftTypes).flatMap((aircraft) => {
+    const matches = (await loadAircraftTypes()).flatMap((aircraft) => {
         if (aircraft.designator === search) return [{rank: 0, aircraft}];
         if (aircraft.designator.startsWith(search)) return [{rank: 1, aircraft}];
 

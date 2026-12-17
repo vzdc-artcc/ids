@@ -14,6 +14,7 @@ import Consolidation from "@/components/Viewer/Consolidation";
 import ReleaseWindow from "@/components/Viewer/ReleaseWindow";
 import ConflictProbingInformation from "@/components/ConflictProbing/ConflictProbingInformation";
 import AircraftLookup from "@/components/Viewer/AircraftLookup";
+import SeparationHelper from "@/components/Viewer/SeparationHelper";
 import CallsignLookup from "@/components/Viewer/CallsignLookup";
 import ViewerButton from "@/components/Viewer/ViewerButton";
 import {SlotParams, useViewer, VIEWER_SLOTS} from "@/hooks/useViewer";
@@ -110,7 +111,15 @@ function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
         case 'cs':
             return <CallsignLookup/>;
         case 'acft':
-            return <AircraftLookup/>;
+            return (
+                <Grid container spacing={2} sx={{mx: 1,}}>
+                    <Grid size={{xs: 12, lg: 7,}}><AircraftLookup/></Grid>
+                    {/* Stays in view while the list of aircraft scrolls. */}
+                    <Grid size={{xs: 12, lg: 5,}} sx={{position: 'sticky', top: 0, alignSelf: 'flex-start',}}>
+                        <SeparationHelper/>
+                    </Grid>
+                </Grid>
+            );
         case 'airspace':
             return <Airspace/>;
         case 'set-airport':
