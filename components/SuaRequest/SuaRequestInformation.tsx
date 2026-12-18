@@ -14,8 +14,8 @@ export default function SuaRequestInformation() {
     const trainingMode = useTrainingMode();
     const {data: suaRequests} = useServerQuery('sua', fetchSuaRequests, {interval: 30 * 1000, enabled: !trainingMode});
     const [activeSuas, setActiveSuas] = useState<string[]>([]);
-    const [tab, setTab] = useState<'notes' | 'sua'>('notes');
-    const [notes, setNotes] = useState('');
+    const [tab, setTab] = useState<'scratchpad' | 'sua'>('scratchpad');
+    const [scratchpad, setScratchpad] = useState('');
 
     useSocketEvent('sua-activate', (id: string) => setActiveSuas((prev) => prev.includes(id) ? prev : [...prev, id]));
     useSocketEvent('sua-deactivate', (id: string) => setActiveSuas((prev) => prev.filter((suaId) => suaId !== id)));
@@ -37,13 +37,13 @@ export default function SuaRequestInformation() {
         <Grid size={5} sx={{border: 1, height: 250, display: 'flex', flexDirection: 'column',}}>
             <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="fullWidth" textColor="inherit"
                   indicatorColor="secondary" sx={{minHeight: 32, borderBottom: 1, borderColor: 'divider',}}>
-                <Tab value="notes" label="NOTES" sx={{minHeight: 32, py: 0.5,}}/>
+                <Tab value="scratchpad" label="SCRATCHPAD" sx={{minHeight: 32, py: 0.5,}}/>
                 <Tab value="sua" label={suaRequests?.length ? `SUA (${suaRequests.length})` : 'SUA'}
                      sx={{minHeight: 32, py: 0.5,}}/>
             </Tabs>
-            {tab === 'notes' && <Box sx={{flex: 1, p: 1, display: 'flex',}}>
-                <TextField multiline fullWidth value={notes} onChange={(e) => setNotes(e.target.value)}
-                           placeholder="NOTES (does not save)" color="secondary"
+            {tab === 'scratchpad' && <Box sx={{flex: 1, p: 1, display: 'flex',}}>
+                <TextField multiline fullWidth value={scratchpad} onChange={(e) => setScratchpad(e.target.value)}
+                           placeholder="SCRATCHPAD (does not save)" color="secondary"
                            sx={{flex: 1, '& .MuiInputBase-root': {height: '100%', alignItems: 'flex-start', overflowY: 'auto',},}}/>
             </Box>}
             {tab === 'sua' && <Box sx={{flex: 1, overflowY: 'auto',}}>
