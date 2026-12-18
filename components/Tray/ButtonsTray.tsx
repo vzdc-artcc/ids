@@ -48,7 +48,6 @@ export default function ButtonsTray({airport, radar,}: { airport?: Airport, rada
                 <ViewerButton color="secondary"
                               href={hrefToLoad({viewer: 'url', url: 'https://asx.vzdc.org', urlName: 'ASX'})}>ASX</ViewerButton>
                 <ViewerButton color="info" href={hrefToLoad({viewer: 'set-airport'})}>ARP/SET</ViewerButton>
-                <ViewerButton color="info" href={hrefToLoad({viewer: 'set-radar'})}>RDR/SET</ViewerButton>
                 <ViewerButton color="warning" href={hrefToLoad({viewer: 'position'})}>POS</ViewerButton>
                 <ViewerButton color="error" href={hrefToLoad({viewer: 'emergency'})}>EMRG</ViewerButton>
                 <ViewerButton color="primary" href={hrefToLoad({})}>CLR</ViewerButton>

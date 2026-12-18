@@ -91,21 +91,6 @@ export const updateLocalSplit = async (airportId: string, localSplit: string[]) 
     return {airport};
 }
 
-export const updateNotams = async (airportId: string, notams: string[]) => {
-    const airport = await prisma.airport.update({
-        where: {id: airportId},
-        data: {
-            notams: {set: notams},
-        },
-    });
-
-    await log("UPDATE", "FRONTEND_ARP_SET", `Changed NOTAMs for ${airport.icao}`);
-
-    revalidatePath('/', "layout");
-
-    return {airport};
-}
-
 export const fetchAirports = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
     const orderBy: Prisma.AirportOrderByWithRelationInput = {};
     if (sort.length > 0) {

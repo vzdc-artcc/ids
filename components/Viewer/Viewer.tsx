@@ -9,7 +9,6 @@ import SopViewer from "@/components/Viewer/SopViewer";
 import PreferredRoutes from "@/components/Viewer/PreferredRoutes";
 import Airspace from "@/components/Viewer/Airspace";
 import AirportSettings from "@/components/Viewer/AirportSettings";
-import RadarSettings from "@/components/Viewer/RadarSettings";
 import ReleaseWindow from "@/components/Viewer/ReleaseWindow";
 import ConflictProbingInformation from "@/components/ConflictProbing/ConflictProbingInformation";
 import AircraftLookup from "@/components/Viewer/AircraftLookup";
@@ -30,7 +29,6 @@ const DISPLAY_LABELS: Record<string, string> = {
     acft: 'ACFT',
     airspace: 'ARPSC',
     'set-airport': 'ARP/SET',
-    'set-radar': 'RDR/SET',
     rel: 'REL',
 };
 
@@ -122,8 +120,6 @@ function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
             return <Airspace/>;
         case 'set-airport':
             return <AirportSettings/>;
-        case 'set-radar':
-            return <RadarSettings/>;
         case 'rel':
             return <ReleaseWindow facilityId={facility || ''}/>;
         default:

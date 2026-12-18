@@ -8,29 +8,6 @@ import {revalidatePath} from "next/cache";
 import prisma from "@/lib/prisma";
 import {Prisma} from "@/generated/prisma/client";
 
-export const fetchAllRadars = async () => {
-    return prisma.radar.findMany({
-        orderBy: {
-            identifier: 'asc',
-        },
-    });
-}
-
-export const updateNotams = async (radarId: string, notams: string[]) => {
-    const radar = await prisma.radar.update({
-        where: {
-            id: radarId,
-        },
-        data: {
-            notams,
-        },
-    });
-
-    await log("UPDATE", "FRONTEND_RDR_SET", `NOTAMs updated for ${radar.facilityId}`);
-
-    return radar;
-}
-
 export const fetchRadars = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
     const orderBy: Prisma.RadarOrderByWithRelationInput = {};
     if (sort.length > 0) {
