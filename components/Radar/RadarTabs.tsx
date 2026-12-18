@@ -6,6 +6,7 @@ import {fetchSuaRequests} from "@/actions/sua";
 import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import SuaRequestInformation from "@/components/SuaRequest/SuaRequestInformation";
 import TmuNotices from "@/components/Tmu/TmuNotices";
+import {useLocalStorage} from "@/hooks/useLocalStorage";
 import {useServerQuery} from "@/hooks/useServerQuery";
 
 type RadarTab = 'tmu' | 'sua' | 'scratchpad';
@@ -21,7 +22,8 @@ export default function RadarTabs({facilityId, initialNotices}: {
     const trainingMode = useTrainingMode();
     const {data: suaRequests} = useServerQuery('sua', fetchSuaRequests, {interval: 30 * 1000, enabled: !trainingMode});
     const [selectedTab, setSelectedTab] = useState<RadarTab | null>(null);
-    const [scratchpad, setScratchpad] = useState('');
+    // Kept per facility in this browser, so it survives a reload.
+    const [scratchpad, setScratchpad] = useLocalStorage(`scratchpad-${facilityId}`);
 
     // SUA requests come first until the user picks a tab.
     const tab = selectedTab ?? (suaRequests?.length ? 'sua' : 'tmu');
@@ -46,7 +48,7 @@ export default function RadarTabs({facilityId, initialNotices}: {
             </Box>
             <Box sx={{...panelSx('scratchpad'), p: 1, overflowY: 'hidden', display: tab === 'scratchpad' ? 'flex' : 'none',}}>
                 <TextField multiline fullWidth value={scratchpad} onChange={(e) => setScratchpad(e.target.value)}
-                           placeholder="SCRATCHPAD (does not save)" color="secondary"
+                           placeholder="SCRATCHPAD (saved in this browser)" color="secondary"
                            sx={{flex: 1, '& .MuiInputBase-root': {height: '100%', alignItems: 'flex-start', overflowY: 'auto',},}}/>
             </Box>
         </Grid>
