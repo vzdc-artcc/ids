@@ -43,7 +43,7 @@ export const toggleCltLandingDirection= async () => {
             },
             data: {
                 availableDepartureTypes: [],
-                availableApproachTypes: ['USE-ERIDS-BUTTON-INSTEAD'],
+                availableApproachTypes: ['FROM-ZDC-ERIDS'],
                 inUseDepartureTypes: [],
                 inUseApproachTypes: [],
             },
@@ -56,7 +56,7 @@ export const toggleCltLandingDirection= async () => {
         },
         data: {
             availableDepartureTypes: [],
-            availableApproachTypes: ['USE-ERIDS-BUTTON-INSTEAD'],
+            availableApproachTypes: ['FROM-ZDC-ERIDS'],
             inUseDepartureTypes: [],
             inUseApproachTypes: [newOpsRunway.availableApproachTypes[0]],
         },
