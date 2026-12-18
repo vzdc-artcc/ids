@@ -8,7 +8,7 @@ import AirportLocalInformation from "@/components/Airport/AirportLocalInformatio
 import TmuGridItem from "@/components/Tmu/TmuGridItem";
 import TmuNotices from "@/components/Tmu/TmuNotices";
 import RadarPositions from "@/components/Radar/RadarPositions";
-import AirportCharts from "@/components/Airport/AirportCharts";
+import AirportChartSelector from "@/components/Airport/AirportChartSelector";
 import ButtonsTray from "@/components/Tray/ButtonsTray";
 import Viewer from "@/components/Viewer/Viewer";
 import {Metadata} from "next";
@@ -59,9 +59,10 @@ export default async function Page({params}: { params: Promise<{ id: string }> }
         return null;
     }
 
-    const [notices, releaseRequests] = await Promise.all([
+    const [notices, releaseRequests, airports] = await Promise.all([
         fetchSingleTmu(id),
         fetchReleaseRequestsFiltered(session.user.cid, id),
+        prisma.airport.findMany({select: {icao: true}, orderBy: {facility: {order: 'asc'}}}),
     ]);
 
     return (
@@ -79,9 +80,7 @@ export default async function Page({params}: { params: Promise<{ id: string }> }
                     <Typography variant="h6">RADAR ONLINE</Typography>
                     <RadarPositions areas={airport.radars.map(({facilityId, sectors}) => ({id: facilityId, sectors}))}/>
                 </Grid>
-                <Grid size={7} sx={{border: 1, height: 250, overflow: 'auto',}}>
-                    <AirportCharts icao={airport.icao}/>
-                </Grid>
+                <AirportChartSelector currentIcao={airport.icao} icaos={airports.map(({icao}) => icao)}/>
                 <ButtonsTray airport={airport}/>
                 <Viewer/>
             </Grid>
