@@ -38,8 +38,8 @@ export type Sigmet = {
     altitudes: string,
     /** Where it moves to, or empty if the SIGMET does not say. */
     movement: string,
-    /** The states it names, e.g. "VA MD DC". */
-    states: string,
+    /** Where it is, as the SIGMET says it, e.g. "VA MD DC", "DE NJ CSTL WTRS" or "FL AND FL CSTL WTRS". */
+    area: string,
     /** In zulu time. The end is from the text, because the API often has an earlier one. */
     validFrom: string,
     validUntil: string,
@@ -56,6 +56,13 @@ const formatAltitudes = (base: number | null, top: number | null) => {
 const formatMovement = (dir: string | null, spd: string | null) => {
     if (dir === null || spd === null) return '';
     return Number(spd) === 0 ? 'STNR' : `MOV ${dir.padStart(3, '0')}° ${spd}KT`;
+}
+
+// The line between the end time and the points, like "MT" or "DE NJ MD NC VA CSTL WTRS" (only their coastal waters).
+// Anything else there falls back to the states and lakes it names.
+const getArea = (text: string) => {
+    const line = text.match(/VALID UNTIL \S+\s+([\s\S]*?)\nFROM /)?.[1].trim().replace(/\s+/g, ' ') ?? '';
+    return /^[A-Z]+( [A-Z]+)*$/.test(line) ? line : [...new Set(line.match(/\b[A-Z]{2}\b/g))].join(' ');
 }
 
 // Either "0155Z" or with the day before it, like "142009".
@@ -75,7 +82,7 @@ export const parseSigmets = (sigmets: SigmetResponse[]): Sigmet[] => sigmets
         qualifier: qualifier || '',
         altitudes: formatAltitudes(base, top),
         movement: formatMovement(dir, spd),
-        states: [...new Set(rawSigmet.match(/VALID UNTIL \S+\s+([\s\S]*?)\nFROM /)?.[1].match(/\b[A-Z]{2}\b/g))].join(' '),
+        area: getArea(rawSigmet),
         validFrom: formatZuluDate(new Date(validTimeFrom * 1000), true),
         validUntil: getEndTime(rawSigmet) ?? formatZuluDate(new Date(validTimeTo * 1000), true),
         text: rawSigmet,
@@ -94,9 +101,9 @@ export const describeNewSigmets = (changes: Change<Sigmet>[]): NewMessage[] => {
         }];
     }
 
-    return issued.map(({name, qualifier, hazard, states, altitudes, validUntil}) => ({
+    return issued.map(({name, qualifier, hazard, area, altitudes, validUntil}) => ({
         text: [
-            [`SIGMET ${name}:`, qualifier, hazard, states].filter(Boolean).join(' '),
+            [`SIGMET ${name}:`, qualifier, hazard, area].filter(Boolean).join(' '),
             altitudes,
             `UNTIL ${validUntil}`,
         ].filter(Boolean).join(', '),
