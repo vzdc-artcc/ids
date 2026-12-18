@@ -353,7 +353,7 @@ const latest = (dates: (Date | null | undefined)[]) =>
 
 export type OisOutcome =
     | { released: true, time: Date | null, ois: OisRelease }
-    | { released: false, reason: 'not_found' | 'ground_stop' | 'failed', ois: OisRelease | null };
+    | { released: false, reason: 'not_found' | 'ground_stop' | 'awaiting_edct' | 'failed', ois: OisRelease | null };
 
 const sameHold = (a: OisHold, b: OisHold) => a.kind === b.kind && a.fcaId === b.fcaId;
 
@@ -386,6 +386,10 @@ export const issueOisRelease = async ({callsign, aircraftState, readyAt, deadlin
     }
 
     const edct = flight.gdp?.controlled ? flight.gdp.edct ?? null : null;
+    // A GDP meters the flight, but OIS hasn't given it a slot yet: any other time could jump the program.
+    if (flight.gdp && !edct) {
+        return {released: false, reason: 'awaiting_edct', ois: {...plan, auto: false, holds: []}};
+    }
     const metered = !!edct || !!flight.rate_program || flight.fcas.length > 0;
 
     const holds: IssuedHold[] = [];
@@ -448,7 +452,7 @@ export type OisPeek =
     found: true,
     flightPlan: OisFlightPlan,
     /** locked: a release is issued already; proposed: OIS's slot if the flight asked now, which still moves. */
-    status: 'ground_stop' | 'locked' | 'proposed' | 'delay' | 'unmetered',
+    status: 'ground_stop' | 'awaiting_edct' | 'locked' | 'proposed' | 'delay' | 'unmetered',
     time?: Date,
     delayMinutes?: number,
 };
@@ -467,6 +471,8 @@ export const peekOisRelease = async (callsign: string): Promise<OisPeek> => {
     if (departure?.cfr && !departure.wheels_up_proposed) return {found: true, flightPlan, status: 'locked', time: departure.cfr};
 
     const edct = flight.gdp?.controlled ? flight.gdp.edct : null;
+    // As when requesting: under a GDP, only its EDCT counts.
+    if (flight.gdp && !edct) return {found: true, flightPlan, status: 'awaiting_edct'};
     const locked = [edct, ...flight.fcas.map(({edct}) => edct)].filter((date): date is Date => !!date);
     if (locked.length > 0) return {found: true, flightPlan, status: 'locked', time: latest(locked)};
 

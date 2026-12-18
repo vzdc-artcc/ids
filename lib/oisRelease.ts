@@ -1,8 +1,8 @@
 import type {Prisma, ReleaseRequest} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import {clearOisHolds, getDepartures, getFlight, isOisEnabled, issueOisRelease, OisDeparture, OisOutcome} from "@/lib/ois";
-import {getOis, shouldKeepReleaseRequest} from "@/lib/releaseRequest";
-import type {OisRelease} from "@/types";
+import {getOis, shouldKeepReleaseRequest, toIdsAirport} from "@/lib/releaseRequest";
+import type {OisHold, OisRelease} from "@/types";
 
 // Release requests whose time comes from OIS: the database side of lib/ois.ts.
 
@@ -29,10 +29,31 @@ export const getPendingText = (reason: Extract<OisOutcome, { released: false }>[
             return 'NO FLIGHT PLAN FOUND';
         case 'ground_stop':
             return 'GROUND STOP';
+        case 'awaiting_edct':
+            return 'AWAITING EDCT';
         case 'failed':
             return 'NO AUTOMATIC TIME';
     }
 }
+
+/**
+ * The departure the pilot filed, when the request says otherwise: FROM starts as the controller's facility (ZDC, PCT),
+ * and the time is for the filed airport anyway.
+ */
+const filedOrigin = (request: ReleaseRequest, ois: OisRelease | null | undefined) => {
+    if (!ois?.departure) return {};
+    const origin = toIdsAirport(ois.departure);
+    return origin === request.origin ? {} : {origin};
+}
+
+/** What a request takes from its twin: the time, and the holds without owning them. */
+const sharedWith = (request: ReleaseRequest, twin: ReleaseRequest, twinOis: OisRelease) => ({
+    released: true,
+    releaseTime: twin.releaseTime,
+    condition: twin.condition,
+    ois: toJson({...twinOis, holds: twinOis.holds.map((hold) => ({...hold, mine: false}))}),
+    ...filedOrigin(request, twinOis),
+});
 
 /** Another active request for the same flight, which shares its release. */
 const findTwin = async (callsign: string, exceptIds: string[]) => {
@@ -58,12 +79,7 @@ export const returnToOis = async (request: ReleaseRequest): Promise<{ request: R
     const twin = await findTwin(request.callsign, [request.id]);
     const twinOis = twin && getOis(twin);
     if (twin && twinOis) {
-        const data = {
-            released: true,
-            releaseTime: twin.releaseTime,
-            condition: twin.condition,
-            ois: toJson({...twinOis, holds: twinOis.holds.map((hold) => ({...hold, mine: false}))}),
-        };
+        const data = sharedWith(request, twin, twinOis);
         const {count} = await prisma.releaseRequest.updateMany({where: unchanged, data});
         return count > 0 ? {request: merge(request, data)} : {error: 'THE TIME CHANGED MEANWHILE.'};
     }
@@ -75,7 +91,7 @@ export const returnToOis = async (request: ReleaseRequest): Promise<{ request: R
     });
     if (!outcome.released) return {error: `${request.callsign}: ${getPendingText(outcome.reason)}. THE TIME STAYS.`};
 
-    const data = {released: true, releaseTime: outcome.time, condition: 'window', ois: toJson(outcome.ois)};
+    const data = {released: true, releaseTime: outcome.time, condition: 'window', ois: toJson(outcome.ois), ...filedOrigin(request, outcome.ois)};
     const {count} = await prisma.releaseRequest.updateMany({where: unchanged, data});
     if (count === 0) {
         await clearOisHolds(request.callsign, outcome.ois);
@@ -92,12 +108,7 @@ export const autoRelease = async (request: ReleaseRequest): Promise<ReleaseReque
     const twin = await findTwin(request.callsign, [request.id]);
     const twinOis = twin && getOis(twin);
     if (twin && twinOis) {
-        const data = {
-            released: true,
-            releaseTime: twin.releaseTime,
-            condition: twin.condition,
-            ois: toJson({...twinOis, holds: twinOis.holds.map((hold) => ({...hold, mine: false}))}),
-        };
+        const data = sharedWith(request, twin, twinOis);
         const {count} = await prisma.releaseRequest.updateMany({where: {id: request.id, released: false}, data});
         return count > 0 ? merge(request, data) : request;
     }
@@ -111,14 +122,12 @@ export const autoRelease = async (request: ReleaseRequest): Promise<ReleaseReque
     if (!outcome.released) {
         if (!outcome.ois) return request;
         // The flight plan still helps the TMU and the controller to cross-check.
-        const {count} = await prisma.releaseRequest.updateMany({
-            where: {id: request.id, released: false},
-            data: {ois: toJson(outcome.ois)},
-        });
-        return count > 0 ? merge(request, {ois: toJson(outcome.ois)}) : request;
+        const data = {ois: toJson(outcome.ois), ...filedOrigin(request, outcome.ois)};
+        const {count} = await prisma.releaseRequest.updateMany({where: {id: request.id, released: false}, data});
+        return count > 0 ? merge(request, data) : request;
     }
 
-    const data = {released: true, releaseTime: outcome.time, condition: 'window', ois: toJson(outcome.ois)};
+    const data = {released: true, releaseTime: outcome.time, condition: 'window', ois: toJson(outcome.ois), ...filedOrigin(request, outcome.ois)};
     // A TMU may have set a time in the meantime, or the controller deleted the request: then nobody uses the slots.
     const {count} = await prisma.releaseRequest.updateMany({where: {id: request.id, released: false}, data});
     if (count === 0) {
@@ -150,7 +159,7 @@ export const requestNewOisTime = async (request: ReleaseRequest, aircraftState: 
         return {error: `${request.callsign}: ${getPendingText(outcome.reason)}. AWAITING TMU.`};
     }
 
-    const data = {released: true, releaseTime: outcome.time, condition: 'window', ois: toJson(outcome.ois)};
+    const data = {released: true, releaseTime: outcome.time, condition: 'window', ois: toJson(outcome.ois), ...filedOrigin(request, outcome.ois)};
     const {count} = await prisma.releaseRequest.updateMany({
         where: {id: request.id, OR: [{released: false}, autoWhere]},
         data,
@@ -164,14 +173,29 @@ export const requestNewOisTime = async (request: ReleaseRequest, aircraftState: 
     return {request: merge(request, data), warning: heldByTmu ? 'TIME SET BY TMU.' : undefined};
 }
 
-/** The holds that deleting or revoking these requests should free: IDS's own, unless another request shares them. */
+const sameHold = (a: OisHold, b: OisHold) => a.kind === b.kind && a.fcaId === b.fcaId;
+
+/**
+ * The holds that deleting or revoking these requests should free: IDS's own. While another request shares them, it
+ * takes them over instead, so that whichever request goes last frees them.
+ */
 const getHoldsToClear = async (requests: ReleaseRequest[]) => {
     const ids = requests.map(({id}) => id);
     const result: { callsign: string, ois: OisRelease }[] = [];
     for (const request of requests) {
         const ois = getOis(request);
         if (!ois?.auto || !ois.holds.some(({mine}) => mine)) continue;
-        if (await findTwin(request.callsign, ids)) continue;
+
+        const twin = await findTwin(request.callsign, ids);
+        const twinOis = twin && getOis(twin);
+        if (twin && twinOis) {
+            const holds = twinOis.holds.map((hold) => {
+                const own = ois.holds.find((mine) => mine.mine && sameHold(mine, hold));
+                return own ? {...hold, mine: true, version: own.version} : hold;
+            });
+            await prisma.releaseRequest.updateMany({where: {id: twin.id, ...autoWhere}, data: {ois: toJson({...twinOis, holds})}});
+            continue;
+        }
         result.push({callsign: request.callsign, ois});
     }
     return result;
@@ -213,9 +237,10 @@ const syncRequest = async (request: ReleaseRequest, ois: OisRelease, departure: 
             return count > 0;
         }
         if (now - request.initTime.getTime() < ANY_MAX_AGE) {
-            // Not on the ground at its airport any more. Gone only once OIS no longer has it on the ground anywhere.
+            // Not in its airport's departures any more. Gone only once OIS shows it in the air: a flight OIS can't
+            // find may be a pilot who is reconnecting.
             const flight = await getFlight(request.callsign).catch(() => undefined);
-            if (!flight || (flight.found && flight.status === 'ground')) return false;
+            if (!flight?.found || flight.status === 'ground') return false;
         }
         const {count} = await prisma.releaseRequest.deleteMany({where});
         return count > 0;
@@ -225,6 +250,8 @@ const syncRequest = async (request: ReleaseRequest, ois: OisRelease, departure: 
     if (!departure) return false;
 
     if (departure.wheels_up_proposed) {
+        // Only a release IDS has seen locked can have been cancelled: right after the issue, OIS may not show it yet.
+        if (ois.cfr === undefined) return false;
         // A person in OIS cancelled the release, so it is up to the TMU again.
         const {count} = await prisma.releaseRequest.updateMany({
             where,
@@ -234,14 +261,15 @@ const syncRequest = async (request: ReleaseRequest, ois: OisRelease, departure: 
     }
 
     if (seenCfr === ois.cfr || !departure.cfr) return false;
-    // The first look only notes the time. IDS just issued it, and its own nudge got here first.
     // Only people change a locked release, except a GDP that re-rations its EDCTs.
     const byPerson = ois.holds.some(({kind}) => kind !== 'gdp');
-    const data = ois.cfr === undefined
-        ? {ois: toJson({...ois, cfr: seenCfr})}
-        : {releaseTime: departure.cfr, ois: toJson({...ois, cfr: seenCfr, source: byPerson ? 'ois' : ois.source})};
+    const changed = {releaseTime: departure.cfr, ois: toJson({...ois, cfr: seenCfr, source: byPerson ? 'ois' : ois.source})};
+    // The first look: OIS usually shows the time IDS just issued. A later one means it moved before this sync, and
+    // taking it can't release the aircraft early. An earlier one can be the first of several slots, so it is only noted.
+    const isNews = ois.cfr !== undefined || departure.cfr.getTime() > request.releaseTime.getTime();
+    const data = isNews ? changed : {ois: toJson({...ois, cfr: seenCfr})};
     const {count} = await prisma.releaseRequest.updateMany({where, data});
-    return count > 0 && 'releaseTime' in data;
+    return count > 0 && isNews;
 }
 
 /** Brings the automatic releases in line with OIS. Returns whether a time changed. */

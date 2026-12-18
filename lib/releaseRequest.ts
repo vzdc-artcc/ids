@@ -10,6 +10,9 @@ export const toIcao = (id: string) => id.length === 3 ? `K${id}` : id;
 /** The `ois` column, which Prisma only knows as JSON. */
 export const getOis = (rr: Pick<ReleaseRequest, 'ois'>) => rr.ois as OisRelease | null;
 
+/** IDS stores US airports without the K: KBOS is BOS. */
+export const toIdsAirport = (id: string) => id.startsWith('K') && id.length === 4 ? id.substring(1) : id;
+
 /** Who made the time of a released request: OIS by itself, a person in OIS, or the TMU in IDS. */
 export type ReleaseSource = 'AUTO' | 'OIS MANUAL' | 'IDS MANUAL';
 

@@ -21,7 +21,8 @@ import {
     getReleaseSource,
     getReleaseTimeText,
     ReleaseSource,
-    shouldKeepReleaseRequest
+    shouldKeepReleaseRequest,
+    toIdsAirport
 } from "@/lib/releaseRequest";
 import {formatZuluDate} from "@/lib/date";
 import {parseReleaseTime} from "@/lib/releaseTime";
@@ -46,6 +47,9 @@ export const fetchReleaseRequestsFiltered = async (cid: string, facility: string
 }
 
 export const fetchReleaseRequests = async (): Promise<ReleaseRequestWithUser[]> => {
+    // Also guards fetchReleaseRequestsFiltered, which calls this.
+    await requireSession();
+
     return prisma.releaseRequest.findMany({
         orderBy: {
             initTime: 'asc',
@@ -134,20 +138,8 @@ export const createReleaseRequest = async (facility: string, formData: FormData)
     });
 
     // Most flights get their time from OIS right away. The others wait for the TMU, as before.
-    const saved = await autoRelease(request);
-
-    // FROM defaults to the controller's facility (ZDC, PCT), and the time is for the airport the pilot filed from anyway.
-    const filedDeparture = getOis(saved)?.departure;
-    if (filedDeparture && toIdsAirport(filedDeparture) !== saved.origin) {
-        const origin = toIdsAirport(filedDeparture);
-        await prisma.releaseRequest.updateMany({where: {id: saved.id}, data: {origin}});
-        return {request: {...saved, origin}};
-    }
-    return { request: saved };
+    return { request: await autoRelease(request) };
 }
-
-/** IDS stores US airports without the K: KBOS is BOS. */
-const toIdsAirport = (id: string) => id.startsWith('K') && id.length === 4 ? id.substring(1) : id;
 
 /** The destination the pilot filed, or undefined when OIS is off or doesn't know the flight. */
 const getFiledDestination = async (callsign: string) => {
@@ -174,6 +166,8 @@ const describeOisPeek = (peek: OisPeek): Pick<ReleasePeek, 'release' | 'source'>
     switch (peek.status) {
         case 'ground_stop':
             return {release: 'GROUND STOP'};
+        case 'awaiting_edct':
+            return {release: 'GDP: AWAITING EDCT'};
         case 'locked':
             return {release: `REL ${formatZuluDate(peek.time!, true)}`};
         case 'proposed':
@@ -315,6 +309,8 @@ export const deleteReleaseRequests = async (onlyPast: boolean) => {
 }
 
 export const notifyNewReleaseStatus = async (id: string, status: string, freeText: string) => {
+    await requireSession();
+
     return prisma.releaseRequest.update({
         where: {
             id,
