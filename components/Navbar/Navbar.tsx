@@ -7,7 +7,8 @@ import config from '@/package.json' with {type: 'json'};
 import {getIsStaff, getSession} from "@/lib/session";
 import Link from "next/link";
 import NavPosition from "@/components/Navbar/NavPosition";
-import DataStatus, {RealtimeStatus} from "@/components/Navbar/DataStatus";
+import DataStatus, {OisStatusLine, RealtimeStatus} from "@/components/Navbar/DataStatus";
+import {isOisEnabled} from "@/lib/ois";
 import {StatusLine, StatusSection} from "@/components/Navbar/StatusSection";
 import Clock from "@/components/Navbar/Clock";
 
@@ -39,6 +40,7 @@ export default async function Navbar() {
                     </StatusSection>
                     <StatusSection>
                         <RealtimeStatus/>
+                        <OisStatusLine enabled={isOisEnabled()}/>
                     </StatusSection>
                     {TRAINING_MODE && <StatusSection>
                         <StatusLine color="hotpink">TRAINING USE ONLY</StatusLine>

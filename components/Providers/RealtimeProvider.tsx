@@ -2,13 +2,14 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
 import {useRouter} from "next/navigation";
 import {socket} from "@/lib/socket";
-import type {VatsimFeed, VnasFeed} from "@/types";
+import type {OisStatus, VatsimFeed, VnasFeed} from "@/types";
 
 const ConnectedContext = createContext(false);
 const VatsimFeedContext = createContext<VatsimFeed | undefined>(undefined);
 const VnasFeedContext = createContext<VnasFeed | undefined>(undefined);
 // Not part of the feed, because it changes much more often than the feed does.
 const VnasCheckedAtContext = createContext<string | undefined>(undefined);
+const OisStatusContext = createContext<OisStatus | undefined>(undefined);
 
 /** Whether the websocket is currently connected. */
 export const useRealtimeConnected = () => useContext(ConnectedContext);
@@ -22,6 +23,9 @@ export const useVnasFeed = () => useContext(VnasFeedContext);
 /** When vNAS last answered, even if nothing had changed. */
 export const useVnasCheckedAt = () => useContext(VnasCheckedAtContext);
 
+/** Whether OIS gives release times, or undefined while the websocket server hasn't said. */
+export const useOisStatus = () => useContext(OisStatusContext);
+
 /** Owns the websocket connection and the VATSIM and vNAS data for the whole app. */
 export default function RealtimeProvider({children}: { children: React.ReactNode }) {
 
@@ -30,6 +34,7 @@ export default function RealtimeProvider({children}: { children: React.ReactNode
     const [feed, setFeed] = useState<VatsimFeed>();
     const [vnasFeed, setVnasFeed] = useState<VnasFeed>();
     const [vnasCheckedAt, setVnasCheckedAt] = useState<string>();
+    const [oisStatus, setOisStatus] = useState<OisStatus>();
 
     useEffect(() => {
         let hasConnectedBefore = false;
@@ -47,6 +52,7 @@ export default function RealtimeProvider({children}: { children: React.ReactNode
         socket.on('vatsim-data', setFeed);
         socket.on('vnas-data', setVnasFeed);
         socket.on('vnas-checked', setVnasCheckedAt);
+        socket.on('ois-status', setOisStatus);
         // The server sends the latest feed as soon as we connect, so connect only after the listeners are attached.
         socket.connect();
 
@@ -56,6 +62,7 @@ export default function RealtimeProvider({children}: { children: React.ReactNode
             socket.off('vatsim-data', setFeed);
             socket.off('vnas-data', setVnasFeed);
             socket.off('vnas-checked', setVnasCheckedAt);
+            socket.off('ois-status', setOisStatus);
             socket.disconnect();
         };
     }, [router]);
@@ -65,7 +72,9 @@ export default function RealtimeProvider({children}: { children: React.ReactNode
             <VatsimFeedContext value={feed}>
                 <VnasFeedContext value={vnasFeed}>
                     <VnasCheckedAtContext value={vnasCheckedAt}>
-                        {children}
+                        <OisStatusContext value={oisStatus}>
+                            {children}
+                        </OisStatusContext>
                     </VnasCheckedAtContext>
                 </VnasFeedContext>
             </VatsimFeedContext>

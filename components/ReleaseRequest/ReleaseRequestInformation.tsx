@@ -18,16 +18,27 @@ import {
 } from "@mui/material";
 import {RemoveCircleOutline} from "@mui/icons-material";
 import Form from "next/form";
+import {useFormStatus} from "react-dom";
 import {toast} from "react-toastify";
-import {deleteReleaseRequest, fetchReleaseRequestsFiltered, notifyNewReleaseStatus} from "@/actions/release";
+import {
+    deleteReleaseRequest,
+    fetchReleaseRequestsFiltered,
+    notifyNewReleaseStatus,
+    requestNewReleaseTime
+} from "@/actions/release";
 import FormSaveButton from "@/components/Admin/Form/FormSaveButton";
+import ReleasePeekField from "@/components/ReleaseRequest/ReleasePeekField";
 import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useNow} from "@/hooks/useNow";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
 import {
     compareByStatus,
+    getFiledArrivalMismatch,
+    getOis,
+    getReleaseSource,
     getReleaseTimeText,
+    RELEASE_SOURCE_TAGS,
     ReleaseRequestWithStatus,
     ReleaseStatus,
     shouldKeepReleaseRequest,
@@ -37,10 +48,12 @@ import type {NewMessage} from "@/lib/messageStore";
 import {socket} from "@/lib/socket";
 import {AIRCRAFT_STATES, QueuedReleaseRequest} from "@/types";
 
-export default function ReleaseRequestInformation({facility, cid, initialRequests}: {
+export default function ReleaseRequestInformation({facility, cid, initialRequests, autoReleases}: {
     facility: string,
     cid: string,
     initialRequests: QueuedReleaseRequest[],
+    /** Whether times come from OIS, so that a controller can ask for a new one. */
+    autoReleases: boolean,
 }) {
 
     const now = useNow(5000);
@@ -63,18 +76,22 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
     const deletedByUser = useRef(new Set<string>());
 
     // Low priority, because this panel already shows the releases.
-    useMessageOnChange(data && Object.fromEntries(data.map(({id, callsign, released, releaseTime, condition}) =>
-        [id, {callsign, released, releaseTime, condition}])), (changes) => changes.flatMap<NewMessage>(({key, from, to}) => {
+    useMessageOnChange(data && Object.fromEntries(data.map((rr) => {
+        const {id, callsign, released, releaseTime, condition} = rr;
+        return [id, {callsign, released, releaseTime, condition, auto: !!getOis(rr)?.auto}];
+    })), (changes) => changes.flatMap<NewMessage>(({key, from, to}) => {
         if (from && to) {
             return {
                 text: `${to.callsign} REL ${to.released ? getReleaseTimeText(to) : 'REMOVED'}`,
+                // No sound: the message is enough. TMU messages keep theirs.
                 priority: 'low',
-                sound: 'release_time_update',
             };
         }
         // Nobody has to act on a request that is deleted after its release time.
         const isPast = !!from?.released && !!from.releaseTime && from.releaseTime.getTime() < Date.now();
-        if (!from || isPast || deletedByUser.current.has(key)) return [];
+        // An automatic ANY goes away by itself once the aircraft departed.
+        const isDeparted = !!from?.released && !from.releaseTime && from.auto;
+        if (!from || isPast || isDeparted || deletedByUser.current.has(key)) return [];
         return {text: `${from.callsign} RELEASE DELETED`, priority: 'low'};
     }));
 
@@ -94,10 +111,32 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
         toast.success("New status notified.");
     }
 
+    const submitNewTime = async (formData: FormData) => {
+        if (!updateReleaseRequest) return;
+
+        const result = await requestNewReleaseTime(updateReleaseRequest.id, formData.get('status') as string,
+            formData.get('freeText') as string, formData.get('readyAt') as string || '');
+        // The status changed either way.
+        socket.emit('refresh-release');
+        if ('error' in result) {
+            toast.error(result.error);
+            return;
+        }
+        setUpdateReleaseRequest(undefined);
+        toast.success(`${result.request.callsign} REL ${getReleaseTimeText(result.request)}`);
+        if (result.warning) toast.warning(result.warning);
+    }
+
+    // A time the TMU typed stays the TMU's.
+    const canGetNewTime = autoReleases && !!updateReleaseRequest &&
+        (!updateReleaseRequest.released || !!getOis(updateReleaseRequest)?.auto);
+    const filed = updateReleaseRequest && getOis(updateReleaseRequest);
+
     return (
         <>
             <Grid size={5} sx={{border: 1, height: 250, overflowY: 'auto',}}>
                 <Typography variant="h6">RELEASE</Typography>
+                <ReleasePeekField facility={facility} compact/>
                 {releaseRequests.map((releaseRequest) => (
                         <Typography key={releaseRequest.id}
                                     style={{ cursor: 'pointer', }}
@@ -107,7 +146,7 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
                                     <RemoveCircleOutline fontSize="small" />
                                 </IconButton>
                             </Tooltip>
-                            <span onClick={() => setUpdateReleaseRequest(releaseRequest)}><b>{releaseRequest.callsign}</b> | <i style={{ color: releaseRequest.freeText ? 'red' : 'inherit', }}>{releaseRequest.initState}&nbsp;</i> {!releaseRequest.released && releaseRequest.queuePosition >= 0 && `(${releaseRequest.destination}-${releaseRequest.queuePosition + 1})`} | {getReleaseTimeText(releaseRequest)}{releaseRequest.initFacility !== facility ? ` | ${releaseRequest.initFacility}` : ''}</span>
+                            <span onClick={() => setUpdateReleaseRequest(releaseRequest)}><b>{releaseRequest.callsign}</b><FiledArrivalMismatch request={releaseRequest}/> | <i style={{ color: releaseRequest.freeText ? 'red' : 'inherit', }}>{releaseRequest.initState}&nbsp;</i> {!releaseRequest.released && releaseRequest.queuePosition >= 0 && `(${releaseRequest.destination}-${releaseRequest.queuePosition + 1})`} | {getReleaseTimeText(releaseRequest)}<ReleaseSourceTag request={releaseRequest}/>{releaseRequest.initFacility !== facility ? ` | ${releaseRequest.initFacility}` : ''}</span>
                         </Typography>
                     ))}
             </Grid>
@@ -117,6 +156,9 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
                         <DialogTitle>NEW STATUS - {updateReleaseRequest.callsign}</DialogTitle>
                         <Form action={submitNewStatus}>
                             <DialogContent>
+                                {filed && <Typography gutterBottom>
+                                    FILED: {filed.departure} → {filed.arrival} {filed.aircraftType}
+                                </Typography>}
                                 <FormControl variant="filled" fullWidth>
                                     <InputLabel id="status-label">Status</InputLabel>
                                     <Select
@@ -139,8 +181,19 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
                                     fullWidth
                                     sx={{ mt: 2, }}
                                     />
+                                {canGetNewTime && <TextField
+                                    variant="filled"
+                                    label="READY AT (optional)"
+                                    helperText="For NEW TIME: when the aircraft will be ready, as 2330 or +10. Empty: from its status."
+                                    name="readyAt"
+                                    fullWidth
+                                    autoComplete="off"
+                                    slotProps={{htmlInput: {style: {textTransform: 'uppercase'}}}}
+                                    sx={{ mt: 2, }}
+                                    />}
                                 <DialogActions>
                                     <Button color="inherit" size="small" onClick={() => setUpdateReleaseRequest(undefined)}>Cancel</Button>
+                                    {canGetNewTime && <NewTimeButton action={submitNewTime}/>}
                                     <FormSaveButton size="small" label="Update"/>
                                 </DialogActions>
                             </DialogContent>
@@ -149,6 +202,32 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
             </Dialog>
         </>
 
+    );
+}
+
+/** The filed destination, when the controller typed another one. */
+function FiledArrivalMismatch({request}: { request: ReleaseRequestWithStatus }) {
+    const filedArrival = getFiledArrivalMismatch(request);
+    return filedArrival ? <span style={{color: 'red',}}> {request.destination}≠{filedArrival}</span> : null;
+}
+
+/** Who made the time: OIS by itself, a person in OIS, or the TMU in IDS. */
+function ReleaseSourceTag({request}: { request: ReleaseRequestWithStatus }) {
+    const source = getReleaseSource(request);
+    if (!source) return null;
+    const {tag, title} = RELEASE_SOURCE_TAGS[source];
+    return <span title={title} style={{fontSize: '0.65em', opacity: 0.5,}}> {tag}</span>;
+}
+
+/** Asks for a new time with the status in the form, and saves the status. */
+function NewTimeButton({action}: { action: (formData: FormData) => Promise<void> }) {
+
+    const {pending} = useFormStatus();
+
+    return (
+        <Button type="submit" formAction={action} loading={pending} variant="outlined" size="small" color="warning">
+            New time
+        </Button>
     );
 }
 

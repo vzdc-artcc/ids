@@ -1,4 +1,4 @@
-export type Sound = 'new_message' | 'release_time_update';
+export type Sound = 'new_message';
 
 export const playSound = (name: Sound) => {
     // Browsers reject autoplay until the user has interacted with the page.

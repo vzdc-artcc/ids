@@ -285,6 +285,9 @@ model ReleaseRequest {
   releaseTime DateTime?
   released    Boolean   @default(false)
   condition   String?
+  /// What OIS knows about the flight and the releases IDS holds there (OisRelease in types/release.ts). Null when
+  /// OIS was not asked or does not know the flight.
+  ois         Json?
   User        User?     @relation(fields: [userId], references: [id])
   userId      String?
 }

@@ -10,8 +10,9 @@ import type {NoticeFacility} from "@/lib/ntml";
 import type {ReleaseRequestWithUser, TmuNoticeWithFacilities} from "@/types";
 
 /** Everything that a TMU does, on one screen. */
-export default function TmuConsole({facilities, releaseRequests, initialNotices}: {
+export default function TmuConsole({facilities, releaseRequests, autoReleases, initialNotices}: {
     facilities: NoticeFacility[],
+    autoReleases: boolean,
     releaseRequests: ReleaseRequestWithUser[],
     initialNotices: TmuNoticeWithFacilities[],
 }) {
@@ -23,7 +24,7 @@ export default function TmuConsole({facilities, releaseRequests, initialNotices}
     return (
         <Grid container columns={12} spacing={1}>
             <Grid size={7}>
-                <ReleaseBoard initialRequests={releaseRequests} onAddress={(facility) => setRecipients([facility])}/>
+                <ReleaseBoard initialRequests={releaseRequests} autoReleases={autoReleases} onAddress={(facility) => setRecipients([facility])}/>
             </Grid>
             <Grid size={5}>
                 <Stack spacing={1}>

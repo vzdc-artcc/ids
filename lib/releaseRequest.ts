@@ -1,8 +1,37 @@
 import type {ReleaseRequest} from "@/generated/prisma/client";
 import {formatZuluDate} from "@/lib/date";
-import {AIRCRAFT_STATES, QueuedReleaseRequest} from "@/types";
+import {AIRCRAFT_STATES, OisRelease, QueuedReleaseRequest} from "@/types";
 
 const MINUTE = 60 * 1000;
+
+/** IDS stores IAD for KIAD. OIS wants the ICAO id. */
+export const toIcao = (id: string) => id.length === 3 ? `K${id}` : id;
+
+/** The `ois` column, which Prisma only knows as JSON. */
+export const getOis = (rr: Pick<ReleaseRequest, 'ois'>) => rr.ois as OisRelease | null;
+
+/** Who made the time of a released request: OIS by itself, a person in OIS, or the TMU in IDS. */
+export type ReleaseSource = 'AUTO' | 'OIS MANUAL' | 'IDS MANUAL';
+
+/** For awareness only: one letter, with the detail on hover. */
+export const RELEASE_SOURCE_TAGS: Record<ReleaseSource, { tag: string, title: string }> = {
+    'AUTO': {tag: 'A', title: 'Automatic (OIS)'},
+    'OIS MANUAL': {tag: 'M', title: 'Manual (OIS)'},
+    'IDS MANUAL': {tag: 'M', title: 'Manual (IDS)'},
+};
+
+export const getReleaseSource = (rr: Pick<ReleaseRequest, 'ois' | 'released'>): ReleaseSource | undefined => {
+    if (!rr.released) return undefined;
+    const ois = getOis(rr);
+    if (!ois?.auto) return 'IDS MANUAL';
+    return ois.source === 'ois' ? 'OIS MANUAL' : 'AUTO';
+}
+
+/** The filed destination, when the controller typed another one. */
+export const getFiledArrivalMismatch = (rr: Pick<ReleaseRequest, 'ois' | 'destination'>) => {
+    const ois = getOis(rr);
+    return ois && ois.arrival && ois.arrival !== toIcao(rr.destination) ? ois.arrival : undefined;
+}
 
 export type ReleaseStatus = 'ACTIVE' | 'SOON' | 'PENDING' | 'EXPIRED';
 

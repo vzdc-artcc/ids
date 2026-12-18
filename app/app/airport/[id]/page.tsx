@@ -16,6 +16,7 @@ import ReleaseRequestInformation from "@/components/ReleaseRequest/ReleaseReques
 import {getSession} from "@/lib/session";
 import {fetchSingleTmu} from "@/actions/tmu";
 import {fetchReleaseRequestsFiltered} from "@/actions/release";
+import {isOisEnabled} from "@/lib/ois";
 
 export async function generateMetadata(
     {params}: { params: Promise<{ id: string }> },
@@ -68,7 +69,8 @@ export default async function Page({params}: { params: Promise<{ id: string }> }
                 <AirportAtis icao={airport.icao} atisIntegrationDisabled={airport.disableAutoAtis}/>
                 <AirportFlowGridItem airport={airport} runways={airport.runways}/>
                 <AirportLocalInformation airport={airport}/>
-                <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
+                <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}
+                                           autoReleases={isOisEnabled()}/>
                 <TmuGridItem facilityId={id} initialNotices={notices}/>
                 <Grid size={3} sx={{border: 1, height: 250, overflowY: 'auto',}}>
                     <Typography variant="h6">RADAR ONLINE</Typography>

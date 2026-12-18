@@ -1,10 +1,17 @@
 'use client';
 import React, {useState} from 'react';
 import {Box, Checkbox, IconButton, InputBase, Tooltip} from "@mui/material";
-import {Close, DeleteOutline} from "@mui/icons-material";
+import {AutoMode, Close, DeleteOutline} from "@mui/icons-material";
 import {toast} from "react-toastify";
 import {formatZuluDate} from "@/lib/date";
-import {getReleaseTimeText, isReleaseExpired} from "@/lib/releaseRequest";
+import {
+    getFiledArrivalMismatch,
+    getOis,
+    getReleaseSource,
+    getReleaseTimeText,
+    isReleaseExpired,
+    RELEASE_SOURCE_TAGS
+} from "@/lib/releaseRequest";
 import {parseReleaseTime, ReleaseTime} from "@/lib/releaseTime";
 import type {ReleaseRequestWithUser} from "@/types";
 
@@ -26,7 +33,7 @@ const focusNextPending = (timeBox: HTMLElement) => {
     }
 }
 
-export default function ReleaseRow({request, now, highlighted, selected, onSelect, onRelease, onRevoke, onDelete, onAddress}: {
+export default function ReleaseRow({request, now, highlighted, selected, onSelect, onRelease, onRevoke, onAuto, onDelete, onAddress}: {
     request: ReleaseRequestWithUser,
     now: number,
     highlighted: boolean,
@@ -34,6 +41,8 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
     onSelect: (selected: boolean) => void,
     onRelease: (release: ReleaseTime) => void,
     onRevoke: () => void,
+    /** Hands a time a TMU typed back to OIS. Only while OIS gives times. */
+    onAuto?: () => void,
     onDelete: () => void,
     onAddress: () => void,
 }) {
@@ -41,6 +50,9 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
     const [input, setInput] = useState('');
     const typed = parseReleaseTime(input, now);
     const {callsign, origin, aircraftType, initState, freeText, initTime, initFacility, startedBy, released} = request;
+    const ois = getOis(request);
+    const filedArrival = getFiledArrivalMismatch(request);
+    const source = getReleaseSource(request);
 
     const submit = (timeBox: HTMLElement) => {
         if (input.trim()) {
@@ -67,7 +79,7 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
     return (
         <Box role="row" aria-label={callsign} sx={{
             display: 'grid',
-            gridTemplateColumns: '24px 44px 84px minmax(0, 1fr) 72px 46px 104px 74px 24px 24px',
+            gridTemplateColumns: '24px 44px 84px minmax(0, 1fr) 72px 46px 104px 74px 24px 24px 24px',
             columnGap: 0.5,
             alignItems: 'center',
             height: 26,
@@ -80,9 +92,14 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
             <Checkbox size="small" color="warning" sx={{p: 0,}} checked={selected} onChange={(e) => onSelect(e.target.checked)}
                       slotProps={{input: {'aria-label': `Select ${callsign}`}}}/>
             <Box sx={{color: 'cyan', fontWeight: 'bold',}}>{origin}</Box>
-            <Box sx={{fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis',}}>{callsign}</Box>
+            <Box title={ois ? `FILED: ${ois.departure} → ${ois.arrival} ${ois.aircraftType}` : undefined}
+                 sx={{fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis',}}>{callsign}</Box>
             <Box title={freeText || undefined} sx={{overflow: 'hidden', textOverflow: 'ellipsis',}}>
-                {aircraftType} {initState} <span style={{color: '#ff5252',}}>{freeText}</span>
+                {aircraftType} {initState}
+                {source && <span title={RELEASE_SOURCE_TAGS[source].title} style={{color: 'gray', fontSize: 9,}}> {RELEASE_SOURCE_TAGS[source].tag}</span>}
+                {!released && ois?.groundStop && <span title="Ground stop at the destination." style={{color: '#ff5252', fontWeight: 'bold',}}> GS</span>}
+                {filedArrival && <span title="Filed destination" style={{color: '#ff5252',}}> ≠{filedArrival}</span>}
+                {' '}<span style={{color: '#ff5252',}}>{freeText}</span>
             </Box>
             <Tooltip title={`Message ${initFacility}. Requested by ${startedBy.firstName} ${startedBy.lastName} (${startedBy.cid})`}>
                 <Box component="button" type="button" onClick={onAddress} sx={{
@@ -119,6 +136,11 @@ export default function ReleaseRow({request, now, highlighted, selected, onSelec
                            px: 0.5,
                            '&.Mui-focused': {outline: '2px solid gold',},
                        }}/>
+            <IconButton size="small" sx={{p: 0, visibility: onAuto && released && !ois?.auto ? 'visible' : 'hidden',}}
+                        title="Hand back to OIS: an automatic time replaces this one"
+                        aria-label={`Hand ${callsign} back to OIS`} onClick={onAuto}>
+                <AutoMode fontSize="small"/>
+            </IconButton>
             <IconButton size="small" sx={{p: 0, visibility: released ? 'visible' : 'hidden',}} title="Remove release time"
                         aria-label={`Remove release time of ${callsign}`} onClick={onRevoke}>
                 <Close fontSize="small"/>

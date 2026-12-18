@@ -3,14 +3,19 @@ import React, {useState} from 'react';
 import Form from "next/form";
 import {Box, Button, FormControl, Grid, InputLabel, MenuItem, Select, TextField, Typography} from "@mui/material";
 import {createReleaseRequest} from "@/actions/release";
+import ReleasePeekField from "@/components/ReleaseRequest/ReleasePeekField";
 import {toast} from "react-toastify";
 import {socket} from "@/lib/socket";
+import {useFormStatus} from "react-dom";
+import {getReleaseTimeText} from "@/lib/releaseRequest";
 import {AIRCRAFT_STATES, AIRCRAFT_TYPES} from "@/types";
 
 export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
 
     const [initState, setInitState] = useState("PUSH");
     const [aircraftType, setAircraftType] = useState('J');
+    // A new key empties the peek after a request, so it can't show a stale answer.
+    const [peekKey, setPeekKey] = useState(0);
 
     const handleSubmit = async (formData: FormData) => {
         const { request, errors }  = await createReleaseRequest(formData.get('origin') as string || facilityId, formData);
@@ -21,15 +26,20 @@ export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
         }
 
         socket.emit('new-release-request', request.id);
-        toast.success(`${request.callsign} FROM ${request.origin} -> ${request.destination}`);
+        // Most requests get their time at once.
+        toast.success(request.released
+            ? `${request.callsign} REL ${getReleaseTimeText(request)}`
+            : `${request.callsign} FROM ${request.origin} -> ${request.destination}, AWAITING TMU`);
         setInitState("PUSH");
         setAircraftType('J');
+        setPeekKey((key) => key + 1);
     }
 
     return (
         <Box sx={{ mx: 2, }}>
             <Typography variant="h5" gutterBottom textAlign="center" fontWeight="bold">Departure Release Request</Typography>
             <Typography textAlign="center" sx={{ mb: 2, }}>Use <b>only</b> during periods of high traffic volume or if instructed to do so by event staff or overlying ATC.</Typography>
+            <Box sx={{mb: 2,}}><ReleasePeekField key={peekKey} facility={facilityId}/></Box>
             <Form action={handleSubmit}>
                 <Grid container columns={6} spacing={1}>
                     <Grid size={2}>
@@ -45,10 +55,10 @@ export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
                     <Grid size={2}>
                         <TextField
                             variant="filled"
-                            label="TO"
+                            label="TO (optional)"
                             placeholder="Destination"
+                            helperText="Blank: the filed destination."
                             name="destination"
-                            required
                             fullWidth
                         />
                     </Grid>
@@ -106,14 +116,24 @@ export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
                         />
                     </Grid>
                     <Grid size={6}>
-                        <Button type="submit" size="large" variant="contained" sx={{ width: '100%', }}>
-                            Submit
-                        </Button>
+                        <SubmitButton/>
                         <Typography variant="subtitle2" gutterBottom>**Text will be auto-capitalized upon submission.</Typography>
                     </Grid>
                 </Grid>
             </Form>
         </Box>
 
+    );
+}
+
+/** Getting the time can take a few seconds. */
+function SubmitButton() {
+
+    const {pending} = useFormStatus();
+
+    return (
+        <Button type="submit" size="large" variant="contained" loading={pending} sx={{ width: '100%', }}>
+            Submit
+        </Button>
     );
 }

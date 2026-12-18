@@ -8,6 +8,7 @@ import {
     deleteReleaseRequestsById,
     fetchReleaseRequests,
     removeReleaseTime,
+    returnReleaseToOis,
     setReleaseTimes
 } from "@/actions/release";
 import ConfirmButton from "@/components/Tmu/ConfirmButton";
@@ -22,7 +23,8 @@ import {formatZuluDate} from "@/lib/date";
 import {compareByAircraftState, shouldKeepReleaseRequest} from "@/lib/releaseRequest";
 import {spaceReleaseTimes} from "@/lib/releaseTime";
 import {socket} from "@/lib/socket";
-import type {ReleaseRequestWithUser} from "@/types";
+import {useOisStatus} from "@/components/Providers/RealtimeProvider";
+import {OIS_PROBLEM_TEXT, ReleaseRequestWithUser} from "@/types";
 
 const HIGHLIGHT_MS = 15 * 1000;
 
@@ -50,13 +52,16 @@ const getLastRelease = (requests: ReleaseRequestWithUser[]) => {
 
 const isTimeBox = (element: EventTarget | null) => element instanceof HTMLElement && element.hasAttribute(TIME_BOX);
 
-export default function ReleaseBoard({initialRequests, onAddress}: {
+export default function ReleaseBoard({initialRequests, autoReleases, onAddress}: {
     initialRequests: ReleaseRequestWithUser[],
+    /** Whether most requests get their time from OIS. */
+    autoReleases: boolean,
     /** Called with the facility that the TMU wants to send a message to. */
     onAddress: (facility: string) => void,
 }) {
 
     const now = useNow(10 * 1000);
+    const oisProblem = useOisStatus()?.problem;
     const {data, refresh} = useServerQuery('releases', fetchReleaseRequests, {initialData: initialRequests});
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [highlightedIds, setHighlightedIds] = useState<string[]>([]);
@@ -133,6 +138,9 @@ export default function ReleaseBoard({initialRequests, onAddress}: {
                     Clear all
                 </ConfirmButton>
             </Stack>
+            {autoReleases && oisProblem && <Typography fontSize={13} color="#ff5252" fontWeight="bold">
+                OIS {OIS_PROBLEM_TEXT[oisProblem]}: NEW REQUESTS WAIT FOR THE TMU.
+            </Typography>}
             <Typography fontSize={12} color="darkgray">
                 Type 2300, +5, NOW, or ANY. Add B for before or A for after: B2300, A+10. Enter saves and goes to the next one.
             </Typography>
@@ -159,6 +167,10 @@ export default function ReleaseBoard({initialRequests, onAddress}: {
                                         onSelect={(isSelected) => handleSelect(request.id, isSelected)}
                                         onRelease={(release) => save(() => setReleaseTimes([{id: request.id, ...release}]), 'refresh-release')}
                                         onRevoke={() => save(() => removeReleaseTime(request.id), 'refresh-release')}
+                                        onAuto={autoReleases ? () => save(async () => {
+                                            const result = await returnReleaseToOis(request.id);
+                                            if ('error' in result) toast.error(result.error);
+                                        }, 'refresh-release') : undefined}
                                         onDelete={() => save(() => deleteReleaseRequest(request.id), 'delete-release-request')}
                                         onAddress={() => onAddress(request.initFacility)}/>
                         ))}

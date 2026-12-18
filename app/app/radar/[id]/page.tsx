@@ -20,6 +20,7 @@ import CharlotteLandingDirection from "@/components/Custom/CharlotteLandingDirec
 import ScrollableAirportList from "@/components/Radar/ScrollableAirportList";
 import {fetchSingleTmu} from "@/actions/tmu";
 import {fetchReleaseRequestsFiltered} from "@/actions/release";
+import {isOisEnabled} from "@/lib/ois";
 import {getRadarAreas} from "@/lib/neighbors";
 
 // Every airport needs a link, so those without an SOP have the page with all publications.
@@ -107,7 +108,8 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                 <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto',}}>
                     {radar.isEnrouteFacility ? <ConflictMinimap/> : <RadarPositions areas={areas}/>}
                 </Grid>
-                <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}/>
+                <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}
+                                           autoReleases={isOisEnabled()}/>
                 <SuaRequestInformation/>
                 <ButtonsTray radar={radar}/>
                 <Viewer/>
