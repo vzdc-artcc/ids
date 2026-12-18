@@ -46,7 +46,8 @@ export type OisRelease = OisFlightPlan & {
 };
 
 /** Why OIS can't give release times right now. */
-export type OisProblem = 'TOKEN' | 'LIMIT' | 'DOWN' | 'TIMEOUT' | 'FORMAT' | 'FEED';
+/** SYNC comes from the websocket server: the IDS refused or failed its sync, so changes made in OIS do not show. */
+export type OisProblem = 'TOKEN' | 'LIMIT' | 'DOWN' | 'TIMEOUT' | 'FORMAT' | 'FEED' | 'SYNC';
 
 export const OIS_PROBLEM_TEXT: Record<OisProblem, string> = {
     TOKEN: 'REJECTS THE IDS TOKEN',
@@ -55,6 +56,7 @@ export const OIS_PROBLEM_TEXT: Record<OisProblem, string> = {
     TIMEOUT: 'IS NOT ANSWERING',
     FORMAT: 'ANSWERS IN AN UNKNOWN FORMAT',
     FEED: 'HAS NO LIVE VATSIM DATA',
+    SYNC: 'CHANGES DO NOT REACH THE IDS',
 };
 
 /** Sent by the websocket server, which holds a live connection to OIS and syncs the releases. */

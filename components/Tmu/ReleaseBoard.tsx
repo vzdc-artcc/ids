@@ -139,7 +139,7 @@ export default function ReleaseBoard({initialRequests, autoReleases, onAddress}:
                 </ConfirmButton>
             </Stack>
             {autoReleases && oisProblem && <Typography fontSize={13} color="#ff5252" fontWeight="bold">
-                OIS {OIS_PROBLEM_TEXT[oisProblem]}: NEW REQUESTS WAIT FOR THE TMU.
+                OIS {OIS_PROBLEM_TEXT[oisProblem]}{oisProblem === 'SYNC' ? '.' : ': NEW REQUESTS WAIT FOR THE TMU.'}
             </Typography>}
             <Typography fontSize={12} color="darkgray">
                 Type 2300, +5, NOW, or ANY. Add B for before or A for after: B2300, A+10. Enter saves and goes to the next one.

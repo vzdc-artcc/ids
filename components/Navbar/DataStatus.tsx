@@ -56,7 +56,7 @@ export function OisStatusLine({enabled}: { enabled: boolean }) {
     }
     if (status.problem) {
         return <DataLine name="OIS" value={status.problem} color={MINOR_OIS_PROBLEMS.includes(status.problem) ? 'orange' : 'red'}
-                         title={`OIS ${OIS_PROBLEM_TEXT[status.problem]}. Release requests wait for the TMU.`}/>;
+                         title={`OIS ${OIS_PROBLEM_TEXT[status.problem]}. ${status.problem === 'SYNC' ? 'New requests still get times.' : 'Release requests wait for the TMU.'}`}/>;
     }
     if (!status.connected) {
         return <DataLine name="OIS" value="SLOW" color="orange"
