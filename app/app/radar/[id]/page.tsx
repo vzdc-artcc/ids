@@ -10,7 +10,7 @@ import AirportInformationSmall from "@/components/Airport/AirportInformationSmal
 import RadarChartSelector from "@/components/Radar/RadarChartSelector";
 import {Metadata} from "next";
 import MetarLookup from "@/components/Airport/MetarLookup";
-import SuaRequestInformation from "@/components/SuaRequest/SuaRequestInformation";
+import RadarTabs from "@/components/Radar/RadarTabs";
 import MessagesProvider from "@/components/Providers/MessagesProvider";
 import ReleaseRequestInformation from "@/components/ReleaseRequest/ReleaseRequestInformation";
 import {getSession} from "@/lib/session";
@@ -102,7 +102,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                         </Grid>
                     </Paper>
                 </Grid>
-                <TmuGridItem facilityId={id} initialNotices={notices} big/>
+                <TmuGridItem big/>
                 <RadarChartSelector airports={radar.connectedAirports} sopFacilities={Object.fromEntries(
                     airportsWithSop.map(({icao, facilityId}) => [icao, facilityId]))}/>
                 <Grid size={3} height={350} sx={{border: 1, overflowY: 'auto',}}>
@@ -110,7 +110,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                 </Grid>
                 <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}
                                            autoReleases={isOisEnabled()}/>
-                <SuaRequestInformation/>
+                <RadarTabs facilityId={id} initialNotices={notices}/>
                 <ButtonsTray radar={radar}/>
                 <Viewer/>
             </Grid>

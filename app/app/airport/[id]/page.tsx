@@ -6,6 +6,7 @@ import AirportAtis from "@/components/Airport/AirportAtis";
 import AirportFlowGridItem from "@/components/Airport/AirportFlowGridItem";
 import AirportLocalInformation from "@/components/Airport/AirportLocalInformation";
 import TmuGridItem from "@/components/Tmu/TmuGridItem";
+import TmuNotices from "@/components/Tmu/TmuNotices";
 import RadarPositions from "@/components/Radar/RadarPositions";
 import AirportCharts from "@/components/Airport/AirportCharts";
 import ButtonsTray from "@/components/Tray/ButtonsTray";
@@ -71,7 +72,9 @@ export default async function Page({params}: { params: Promise<{ id: string }> }
                 <AirportLocalInformation airport={airport}/>
                 <ReleaseRequestInformation facility={id} cid={session.user.cid} initialRequests={releaseRequests}
                                            autoReleases={isOisEnabled()}/>
-                <TmuGridItem facilityId={id} initialNotices={notices}/>
+                <TmuGridItem>
+                    <TmuNotices facilityId={id} initialNotices={notices}/>
+                </TmuGridItem>
                 <Grid size={3} sx={{border: 1, height: 250, overflowY: 'auto',}}>
                     <Typography variant="h6">RADAR ONLINE</Typography>
                     <RadarPositions areas={airport.radars.map(({facilityId, sectors}) => ({id: facilityId, sectors}))}/>
