@@ -15,7 +15,7 @@ export default function RadarChartSelector({airports, sopFacilities}: {
 
     return (
         <Grid size={9} height={350} sx={{border: 1, overflowY: 'auto',}}>
-            <Typography variant="h6">CHARTS</Typography>
+            <Typography variant="h6">AIRPORT INFORMATION</Typography>
             <Autocomplete
                 options={airports.map((airport) => airport.icao)}
                 freeSolo
