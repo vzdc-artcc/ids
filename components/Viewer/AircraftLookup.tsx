@@ -6,16 +6,18 @@ import {useDebounced} from "@/hooks/useDebounced";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import type {AircraftType} from "@/types";
 
+// What separates aircraft comes first, and the name fills the rest of the line.
 const COLUMNS = [
-    {label: 'TYPE', title: 'Aircraft type designator'},
-    {label: 'NAME'},
-    {label: 'ENGINES'},
-    {label: 'CWT', title: 'Consolidated wake turbulence category (A to I)'},
-    {label: 'WEIGHT', title: 'FAA weight class. SMALL+ is more than 12,500 lb.'},
-    {label: 'ICAO WAKE', title: 'ICAO wake turbulence category'},
+    {label: 'TYPE'},
+    {label: 'CWT', title: 'Wake category, A to I'},
+    {label: 'WEIGHT', title: 'FAA weight class. SMALL+ is over 12,500 lb'},
     {label: 'SRS', title: 'Same runway separation category'},
-    {label: 'LAHSO', title: 'Land and hold short operations group'},
+    {label: 'LAHSO', title: 'Land and hold short group'},
+    {label: 'ENGINES'},
+    {label: 'NAME'},
 ];
+
+const cellSx = {px: 1, py: 0.5, whiteSpace: 'nowrap',};
 
 export default function AircraftLookup() {
 
@@ -36,7 +38,7 @@ export default function AircraftLookup() {
                 <Table size="small">
                     <TableHead>
                         <TableRow>
-                            {COLUMNS.map(({label, title}) => <TableCell key={label} title={title}>{label}</TableCell>)}
+                            {COLUMNS.map(({label, title}) => <TableCell key={label} title={title} sx={cellSx}>{label}</TableCell>)}
                         </TableRow>
                     </TableHead>
                     <TableBody>
@@ -45,7 +47,7 @@ export default function AircraftLookup() {
                 </Table>
             </TableContainer>}
             {query && data && data.total > data.results.length && <Typography variant="caption">
-                Showing {data.results.length} of {data.total}. Type more to narrow it down.
+                First {data.results.length} of {data.total}. Type more to narrow.
             </Typography>}
             <Typography variant="caption" color="text.secondary" component="p" sx={{mt: 1,}}>
                 Source: FAA Order JO 7360.1K (06/12/2025)
@@ -57,25 +59,26 @@ export default function AircraftLookup() {
 function AircraftRow({aircraft}: { aircraft: AircraftType }) {
 
     const {designator, aircraftClass, engines, weight, cwt, icaoWake, srs, lahso, singlePilotMilitaryJet, models} = aircraft;
-    const [name, ...otherNames] = models;
-    const details = [
+    const tags = [
         aircraftClass !== 'Fixed-wing' && aircraftClass.toUpperCase(),
-        singlePilotMilitaryJet && 'SINGLE-PILOT MILITARY JET',
-        otherNames.length > 0 && `+${otherNames.length} MORE`,
+        singlePilotMilitaryJet && 'SINGLE-PILOT MIL',
     ].filter(Boolean).join(' · ');
 
     return (
         <TableRow hover>
-            <TableCell sx={{fontWeight: 'bold',}}>{designator}</TableCell>
-            <TableCell title={otherNames.length > 0 ? models.join('\n') : undefined}>
-                {name} <Typography component="span" variant="caption" color="text.secondary">{details}</Typography>
+            <TableCell sx={{...cellSx, fontSize: 16, fontWeight: 'bold',}}>{designator}</TableCell>
+            <TableCell sx={{...cellSx, fontSize: 16, fontWeight: 'bold', color: 'cyan',}}>{cwt || '-'}</TableCell>
+            <TableCell title={icaoWake && `ICAO wake: ${icaoWake.toUpperCase()}`}
+                       sx={{...cellSx, color: weight === 'HEAVY' || weight === 'SUPER' ? 'orange' : undefined,}}>{weight || '-'}</TableCell>
+            <TableCell sx={cellSx}>{srs || '-'}</TableCell>
+            <TableCell sx={cellSx}>{lahso || '-'}</TableCell>
+            <TableCell sx={cellSx}>{engines || '-'}</TableCell>
+            {/* No width of its own, so a long name is cut and every aircraft stays on one line. */}
+            <TableCell title={models.join('\n')} sx={{...cellSx, width: '100%', maxWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',}}>
+                {tags && <Typography component="span" variant="caption" color="gold">{tags} </Typography>}
+                {models[0]}
+                {models.length > 1 && <Typography component="span" variant="caption" color="text.secondary"> +{models.length - 1}</Typography>}
             </TableCell>
-            <TableCell sx={{whiteSpace: 'nowrap',}}>{engines || '-'}</TableCell>
-            <TableCell sx={{fontWeight: 'bold', color: 'cyan',}}>{cwt || '-'}</TableCell>
-            <TableCell sx={{color: weight === 'HEAVY' || weight === 'SUPER' ? 'orange' : undefined,}}>{weight || '-'}</TableCell>
-            <TableCell>{icaoWake.toUpperCase() || '-'}</TableCell>
-            <TableCell>{srs || '-'}</TableCell>
-            <TableCell>{lahso || '-'}</TableCell>
         </TableRow>
     );
 }

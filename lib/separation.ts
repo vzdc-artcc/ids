@@ -8,8 +8,11 @@ export type Separation = {
     required: string,
     /** True if it is because of wake turbulence, and not only the normal minimum. */
     wake: boolean,
+    /** When it applies, short enough to read at a glance. "Lead" is the aircraft ahead. */
     note: string,
 }
+
+export type SeparationGroup = { title: string, separations: Separation[] };
 
 type Aircraft = Pick<AircraftType, 'designator' | 'aircraftClass' | 'cwt' | 'srs' | 'weight'>;
 
@@ -59,31 +62,38 @@ const getWakeSeparations = ({cwt: leader}: Aircraft, {cwt: follower}: Aircraft):
         phase,
         required: value ? `${value} MIN${radar}` : 'NONE',
         wake: value > 0,
-        note: value ? note : 'No wake time. Runway separation still applies.',
+        note: value ? note : 'Runway separation only',
     });
-    const parallels = leader === 'E' ? 'Also for parallel runways less than 700 ft apart.' : 'Also for parallel runways less than 2,500 ft apart.';
-    const pilotRequest = minutes ? '' : ' Not required if the pilot asks to deviate from it.';
+    const parallels = `Also parallels < ${leader === 'E' ? '700' : '2,500'} ft apart`;
+    const pilotRequest = minutes ? '' : ', unless pilot asks to deviate';
+
+    // One line says it when no kind of departure needs time.
+    const departures = minutes || intersectionMinutes || oppositeMinutes ? [
+        // Only here can radar replace the time.
+        describeMinutes('DEPARTURE', minutes, `MIN from takeoff roll, or NM when airborne. ${parallels}`, ` or ${miles} NM`),
+        describeMinutes('INTERSECTION DEP', intersectionMinutes, `After lead takes off${pilotRequest}`),
+        describeMinutes('OPPOSITE DIRECTION', oppositeMinutes, `After lead departs or goes missed / low approach${pilotRequest}`),
+    ] : [
+        {phase: 'DEPARTURE', required: 'NONE', wake: false, note: 'Runway separation only, also for intersection and opposite direction'},
+    ];
 
     return [
-        // Only here can radar replace the time.
-        describeMinutes('DEPARTURE', minutes, `Minutes from the start of the takeoff roll, or miles on radar when it gets airborne. ${parallels}`, ` or ${miles} NM`),
-        describeMinutes('DEPARTURE FROM AN INTERSECTION', intersectionMinutes, `After the one ahead has taken off.${pilotRequest}`),
-        describeMinutes('OPPOSITE DIRECTION', oppositeMinutes, `After a departure or a low or missed approach.${pilotRequest}`),
+        ...departures,
         {
             phase: 'TERMINAL',
             required: `${Math.max(miles, TERMINAL_RADAR_NM)} NM`,
             wake: miles > 0,
             note: miles
-                ? `Directly behind, within 2,500 ft and less than ${leader === 'E' ? '500' : '1,000'} ft below, or on an instrument approach.`
-                : 'Radar minimum, no wake. 5 NM if 40 miles or more from a single radar, or with multiple sensors.',
+                ? `Directly behind (within 2,500 ft, < ${leader === 'E' ? '500' : '1,000'} ft below) or on instrument approach`
+                : 'Radar minimum. 5 NM if 40+ NM from a single radar, or multi-sensor',
         },
         {
-            phase: 'FINAL, SAME RUNWAY',
+            phase: 'FINAL',
             required: `${Math.max(approachMiles, TERMINAL_RADAR_NM)} NM`,
             wake: approachMiles > 0,
             note: approachMiles
-                ? 'When the one ahead is over the threshold. Parallel runways less than 2,500 ft apart count as one.'
-                : 'Radar minimum, no wake. 2.5 NM within 10 NM of the runway where authorized.',
+                ? 'When lead is over the threshold. Also parallels < 2,500 ft apart'
+                : 'Radar minimum. 2.5 NM within 10 NM of runway, where authorized',
         },
     ];
 }
@@ -97,7 +107,7 @@ const getEnRouteSeparation = (leader: Aircraft, follower: Aircraft): Separation 
     if (ahead === 'SUPER') {
         miles = 5;
         const slowMiles = {HEAVY: 6, LARGE: 7, SMALL: 8}[behind];
-        if (slowMiles) notes.push(`${slowMiles} NM if the one ahead is at or below FL240 and slower than 250 kt.`);
+        if (slowMiles) notes.push(`${slowMiles} NM if lead is at or below FL240 and < 250 kt`);
     } else if (ahead === 'HEAVY') {
         miles = {HEAVY: 4, LARGE: 5, SMALL: 5}[behind] ?? 0;
     } else if (isB757 && behind === 'SMALL') {
@@ -105,17 +115,17 @@ const getEnRouteSeparation = (leader: Aircraft, follower: Aircraft): Separation 
     }
 
     // The wake minimum only matters on its own where less than 5 miles is allowed.
-    if (miles && miles < EN_ROUTE_RADAR_NM) notes.push(`${miles} NM for wake where 3 NM radar separation is allowed.`);
-    if (!miles) notes.push('Radar minimum, no wake. 3 NM at or below FL230 in approved areas.');
+    if (miles && miles < EN_ROUTE_RADAR_NM) notes.push(`${miles} NM for wake where 3 NM radar is allowed`);
+    if (!miles) notes.push('Radar minimum. 3 NM at or below FL230, where approved');
 
     const landingMiles = behind !== 'SMALL' ? 0 : ahead === 'HEAVY' ? 6 : ahead === 'LARGE' ? 4 : 0;
-    if (landingMiles) notes.push(`Landing on the same runway: ${landingMiles} NM when the one ahead is over the threshold.`);
+    if (landingMiles) notes.push(`Landing same runway: ${landingMiles} NM when lead is over the threshold`);
 
     return {
         phase: 'EN ROUTE',
         required: `${Math.max(miles, EN_ROUTE_RADAR_NM)} NM`,
         wake: miles >= EN_ROUTE_RADAR_NM,
-        note: notes.join(' '),
+        note: notes.join('. '),
     };
 }
 
@@ -123,35 +133,43 @@ const getEnRouteSeparation = (leader: Aircraft, follower: Aircraft): Separation 
 const getRunwaySeparations = ({srs: leader}: Aircraft, {srs: follower, aircraftClass}: Aircraft): Separation[] => {
     const hasCategoryThree = leader === 'III' || follower === 'III';
     const feet = hasCategoryThree ? '6,000 FT' : follower === 'II' ? '4,500 FT' : '3,000 FT';
-    const visual = aircraftClass === 'Helicopter' || aircraftClass === 'Powered-lift' ? ' Visual separation may be used instead.' : '';
+    const visual = aircraftClass === 'Helicopter' || aircraftClass === 'Powered-lift' ? '. Or visual separation' : '';
 
     return [
         {
-            phase: 'RUNWAY, DEPARTURE BEHIND DEPARTURE',
+            phase: 'DEP BEHIND DEP',
             required: feet,
             wake: false,
-            note: `The one ahead is airborne and this far away, or has crossed the runway end or turned, before the takeoff roll.${visual}`,
+            note: `Lead airborne and this far away, past the runway end, or turned${visual}`,
         },
         {
-            phase: 'RUNWAY, ARRIVAL BEHIND DEPARTURE',
+            phase: 'ARR BEHIND DEP',
             required: feet,
             wake: false,
-            note: `The one ahead is airborne and this far from the threshold, or has crossed the runway end, before the other one crosses the threshold.${visual}`,
+            note: `Lead airborne and this far from the threshold, or past the runway end${visual}`,
         },
         {
-            phase: 'RUNWAY, ARRIVAL BEHIND ARRIVAL',
+            phase: 'ARR BEHIND ARR',
             required: hasCategoryThree ? 'CLEAR' : feet,
             wake: false,
             note: hasCategoryThree
-                ? 'The one ahead is clear of the runway before the other one crosses the threshold.'
-                : 'The one ahead has landed and is this far from the threshold, between sunrise and sunset. Otherwise it is clear of the runway.',
+                ? 'Lead off the runway'
+                : 'Lead landed and this far from the threshold. Sunset to sunrise: lead off the runway',
         },
     ];
 }
 
 /** The minimum separation for one aircraft behind another, without the phases that need a category the aircraft lack. */
-export const getSeparations = (follower: Aircraft, leader: Aircraft): Separation[] => [
-    ...(leader.cwt && follower.cwt ? getWakeSeparations(leader, follower) : []),
-    ...(leader.weight && follower.weight ? [getEnRouteSeparation(leader, follower)] : []),
-    ...(leader.srs && follower.srs ? getRunwaySeparations(leader, follower) : []),
-];
+export const getSeparations = (follower: Aircraft, leader: Aircraft): SeparationGroup[] => [
+    {
+        title: 'WAKE / RADAR',
+        separations: [
+            ...(leader.cwt && follower.cwt ? getWakeSeparations(leader, follower) : []),
+            ...(leader.weight && follower.weight ? [getEnRouteSeparation(leader, follower)] : []),
+        ],
+    },
+    {
+        title: 'RUNWAY, BEFORE TRAIL ROLLS OR CROSSES THE THRESHOLD',
+        separations: leader.srs && follower.srs ? getRunwaySeparations(leader, follower) : [],
+    },
+].filter(({separations}) => separations.length > 0);
