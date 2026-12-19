@@ -1,16 +1,13 @@
 # Handoff restrictions data
 
-The **RSTR** viewer of the enroute pages shows the restrictions of the ZDC SOP. Its data comes from the PDF of the SOP, and
-from the airways that the FAA publishes. The IDS never reads these itself: someone runs the scripts here by hand, once for
-every revision of the SOP, and commits the result.
+The **RSTR** viewer of the enroute pages shows the restrictions of the ZDC SOP. Its data comes from the PDF of the SOP.
+The IDS never reads the PDF: someone runs the script here by hand, once for every revision, and commits the result.
 
 | File | What it is |
 |---|---|
-| `sop_extract.py` | Reads the PDF and writes the two `sop-data` files. |
+| `sop_extract.py` | Reads the PDF and writes the two files below. |
 | `sop-data.json` | The data that the IDS uses. Do not edit it by hand, the next run overwrites it. |
 | `sop-data.sqlite` | The same data as SQL tables, for looking things up. The IDS does not use it. |
-| `airways_extract.py` | Downloads the airways from the FAA and writes `airways.json`. |
-| `airways.json` | The fixes of the airways near the routes of the SOP, in order. |
 
 ## When there is a new SOP
 
@@ -23,21 +20,15 @@ every revision of the SOP, and commits the result.
    ```
 
 3. Read the report that it prints (see below).
-4. Update the airways, because the new revision can have fixes on other ones (see below):
-
-   ```bash
-   python restrictions/airways_extract.py
-   ```
-
-5. Check that the new data still fits the types of the IDS:
+4. Check that the new data still fits the types of the IDS:
 
    ```bash
    npx tsc --noEmit
    ```
 
-6. Open the viewer on an enroute page and compare a few routes with the SOP. Pick some that changed in this revision, and
+5. Open the viewer on an enroute page and compare a few routes with the SOP. Pick some that changed in this revision, and
    try every configuration. The SOP number and date under the timeline must be those of the new revision.
-7. Commit `sop-data.json`, `sop-data.sqlite`, and `airways.json`. The data is part of the build, so it goes live with the next deployment.
+6. Commit `sop-data.json` and `sop-data.sqlite`. The data is part of the build, so it goes live with the next deployment.
 
 ### Options
 
@@ -71,14 +62,10 @@ tables, the IDS shows the "given" table first, then "received", then the exit ta
 ## The airways
 
 A flight that files `SAWED Q108 SIE` also crosses KALDA, which is on Q108 between the two. The SOP has a restriction for
-`KALDA Q108 SIE`, so the IDS fills in the fixes of an airway between where a flight joins and leaves it.
+`KALDA Q108 SIE`, so the IDS needs to know the fixes on airways. These are not here: `/decode` of vzdc_conflict_probing
+gives them, and it updates its FAA data every night. Set its URL in `CONFLICT_PROBING_DECODE_ENDPOINT`.
 
-`airways_extract.py` needs nothing but Python. It downloads the current 28-day NASR subscription of the FAA, or reads a zip
-that is already downloaded: `python restrictions/airways_extract.py path/to/AWY_CSV.zip`. Run it after every new SOP, and when
-routes on a new or changed airway do not match.
-
-It also prints the airways of the SOP that the FAA no longer has. Those still match, but only if a flight files the fixes
-that the SOP has.
+Airways that the SOP has but the FAA no longer does only match if a flight files the fixes that the SOP has.
 
 ## If the layout of the SOP changed
 

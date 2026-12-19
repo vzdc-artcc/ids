@@ -39,16 +39,16 @@ export type SopData = {
     rows: SopRow[],
 }
 
-/** What restrictions/airways_extract.py gets from the FAA. */
-export type AirwayData = {
-    effective: string,
-    /** The fixes of each airway in order, with spaces in between. */
-    airways: Record<string, string>,
+/** The fixes and airways of a filed route. */
+export type FiledRoute = {
+    filed: string[],
+    /** Also has the fixes that are crossed on an airway: "SAWED Q108 SIE" becomes "SAWED Q108 KALDA Q108 ... SIE". */
+    flown: string[],
 }
 
 export type FlightOptions = {
     destination: string,
-    route: string,
+    route: FiledRoute,
     config: SectorConfig,
     aircraft?: SopAircraft,
     /** The sector or facility that the aircraft comes from. */

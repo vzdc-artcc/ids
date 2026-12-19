@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import FlightPlanSearch, {type FiledFlight} from "@/components/Restrictions/FlightPlanSearch";
 import HandoffTimeline from "@/components/Restrictions/HandoffTimeline";
+import {useFiledRoute} from "@/hooks/useFiledRoute";
 import {useServerQuery} from "@/hooks/useServerQuery";
 import {compareRoutes, findHandoffPath, getPublishedRoutes, matchesPublishedRoute, type SopIndex} from "@/lib/restrictions";
 import type {SopAircraft, SectorConfig} from "@/types";
@@ -56,9 +57,11 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
     const [loose, setLoose] = useState(false);
 
     const publishedRoutes = compareRoutes(getPublishedRoutes(sop, destination, aircraft || undefined));
+    const {route: filedRoute, loading: fixesLoading, failed: fixesFailed} = useFiledRoute(route);
+
     const path = findHandoffPath(sop, {
         destination,
-        route,
+        route: filedRoute,
         config,
         aircraft: aircraft || undefined,
         origin,
@@ -125,7 +128,7 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
                     <List disablePadding sx={{border: 1, borderColor: 'gray',}}>
                         {publishedRoutes.map((published) => (
                             <PublishedRoute key={published.route} tokens={published.tokens}
-                                            selected={matchesPublishedRoute(sop, published.route, route, loose)}
+                                            selected={route.trim() !== '' && matchesPublishedRoute(published.route, filedRoute, loose)}
                                             onClick={() => setRoute(published.route)}/>
                         ))}
                     </List>
@@ -139,14 +142,22 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
                                 onClick={() => setConfig(value)}>{label}</Button>
                     ))}
                 </ButtonGroup>
-                {destination.trim() && route.trim()
-                    ? isEmpty
-                        ? <Typography sx={{my: 2,}}>No published restrictions.</Typography>
-                        : <HandoffTimeline sop={sop} config={config} path={path}/>
-                    : <Typography variant="body2" color="text.secondary" sx={{my: 2,}}>
+                {!destination.trim() || !route.trim() ? (
+                    <Typography variant="body2" color="text.secondary" sx={{my: 2,}}>
                         Enter a {destination.trim() ? 'route' : 'destination and route'}.
+                    </Typography>
+                ) : fixesLoading ? (
+                    // Without the fixes on the airways, restrictions could be missing.
+                    <Typography variant="body2" color="text.secondary" sx={{my: 2,}}>Loading...</Typography>
+                ) : <>
+                    {fixesFailed && <Typography variant="body2" color="orange" sx={{mt: 1.5,}}>
+                        Could not check the fixes along the airways. Restrictions that start partway along an airway may be missing.
                     </Typography>}
-                <Typography color="red" component="p" sx={{mt: 2,}}>
+                    {isEmpty
+                        ? <Typography sx={{my: 2,}}>No published restrictions.</Typography>
+                        : <HandoffTimeline sop={sop} config={config} path={path}/>}
+                </>}
+                <Typography color="red" variant="caption" component="p" sx={{mt: 2,}}>
                     This tool is provided for convenience only and does not replace knowledge of the SOP or the procedures in
                     it. Information may be out of date. The SOP is the official source of truth for all restrictions.
                     {' '}{sop.data.doc.id}, effective {sop.data.doc.effective}.

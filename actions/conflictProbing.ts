@@ -4,7 +4,8 @@ import {
     ConflictAlert,
     ConflictProbingBoundary,
     ConflictProbingConfigResponse,
-    ConflictProbingResponse
+    ConflictProbingResponse,
+    Waypoint
 } from "@/types/conflict-probing";
 import {shareRequest} from "@/lib/shareRequest";
 import {requestTimeout} from "@/lib/timeout";
@@ -12,6 +13,7 @@ import {requestTimeout} from "@/lib/timeout";
 const {CONFLICT_PROBING_DATA_ENDPOINT} = process.env;
 const {CONFLICT_PROBING_CONFIG_ENDPOINT} = process.env;
 const {CONFLICT_PROBING_BOUNDARY_ENDPOINT} = process.env;
+const {CONFLICT_PROBING_DECODE_ENDPOINT} = process.env;
 
 const request = async (endpoint: string | undefined, name: string) => {
     const res = await fetch(endpoint || '', {
@@ -64,3 +66,9 @@ export const fetchConflictProbingConfig = async (): Promise<ConflictProbingConfi
 
 export const fetchConflictProbingBoundary = async (): Promise<ConflictProbingBoundary> =>
     request(CONFLICT_PROBING_BOUNDARY_ENDPOINT, 'boundary');
+
+/** The names of the fixes on a route in order, also of those that it only crosses on an airway. */
+export const fetchRouteFixes = async (route: string): Promise<string[]> => {
+    const fixes: Waypoint[] = await request(`${CONFLICT_PROBING_DECODE_ENDPOINT}?${new URLSearchParams({route})}`, 'route');
+    return fixes.map(({name}) => name);
+}

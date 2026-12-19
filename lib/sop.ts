@@ -1,7 +1,6 @@
-import airwayData from '@/restrictions/airways.json' with {type: 'json'};
 import data from '@/restrictions/sop-data.json' with {type: 'json'};
 import {indexSop} from "@/lib/restrictions";
-import type {AirwayData, SopData} from "@/types";
+import type {SopData} from "@/types";
 
-// Large, so only load this with a dynamic import. The scripts in restrictions/ make the files, see its README.
-export const sop = indexSop(data satisfies SopData, airwayData satisfies AirwayData);
+// Large, so only load this with a dynamic import. restrictions/sop_extract.py makes the file, see the README there.
+export const sop = indexSop(data satisfies SopData);

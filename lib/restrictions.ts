@@ -1,6 +1,6 @@
 import type {
-    AirwayData,
     DescendVia,
+    FiledRoute,
     HandoffPath,
     SopAircraft,
     FlightOptions,
@@ -52,15 +52,6 @@ export type SopIndex = {
     names: Record<string, string>,
     /** The position that has each sector. */
     positions: Record<SectorConfig, Record<string, string>>,
-    /** The fixes of each airway in order. */
-    airways: Map<string, string[]>,
-}
-
-/** The fixes and airways of a filed route. */
-type Route = {
-    filed: string[],
-    /** Also has the fixes that are crossed on an airway: "SAWED Q108 SIE" becomes "SAWED Q108 KALDA Q108 ... SIE". */
-    flown: string[],
 }
 
 type Match = {
@@ -201,7 +192,7 @@ const parseRestrictionAircraft = (text: string) => {
     return parts.every((aircraft) => aircraft !== null) ? parts.flat() : undefined;
 }
 
-export const indexSop = (data: SopData, {airways}: AirwayData): SopIndex => {
+export const indexSop = (data: SopData): SopIndex => {
     // The SOP has a few lines where a sector receives from itself.
     const restrictions = data.rows.filter(({from, to}) => from !== to).map((row): Restriction => ({
         ...row,
@@ -224,7 +215,6 @@ export const indexSop = (data: SopData, {airways}: AirwayData): SopIndex => {
             '2way': getPositions('2way'),
             single: getPositions('single'),
         },
-        airways: new Map(Object.entries(airways).map(([airway, fixes]) => [airway, fixes.split(' ')])),
     };
 }
 
@@ -232,20 +222,29 @@ export const indexSop = (data: SopData, {airways}: AirwayData): SopIndex => {
 const matchesToken = (pattern: string, token: string) => pattern === token
     || (pattern.endsWith('#') && token.startsWith(pattern.slice(0, -1)) && /^(\d[A-Z]?|#)$/.test(token.slice(pattern.length - 1)));
 
-/** Leaves out speeds and altitudes such as "SIE/N0450F350", and the "+" of amended routes. */
-const parseRoute = ({airways}: SopIndex, route: string): Route => {
-    const filed = clean(route)
-        .split(/[\s.]+/)
-        .map((token) => token.replace(/\/.*$/, '').replaceAll('+', ''))
-        .filter((token) => token && token !== 'DCT');
+/**
+ * The fixes and airways of a filed route, without speeds and altitudes such as "SIE/N0450F350", and the "+" of amended
+ * routes. Empty for "DCT", which is still a route that "(DIRECT)" and "(ANY)" match.
+ */
+export const parseFiledRoute = (route: string) => clean(route)
+    .split(/[\s.]+/)
+    .map((token) => token.replace(/\/.*$/, '').replaceAll('+', ''))
+    .filter((token) => token && token !== 'DCT');
+
+/** If there is an airway between two fixes, which can cross other fixes. */
+export const hasAirway = (filed: string[]) => filed.slice(1, -1).some((token) => /^[JVQT]\d{1,3}$/.test(token));
+
+/** Adds the fixes that are crossed on airways, from all of the fixes on the route. */
+export const addCrossedFixes = (filed: string[], fixes: string[]): FiledRoute => {
+    let position = 0;
 
     const flown = filed.flatMap((token, i) => {
-        const fixes = airways.get(token) ?? [];
-        const [entry, exit] = [fixes.indexOf(filed[i - 1]), fixes.indexOf(filed[i + 1])];
-        if (entry === -1 || exit === -1) return [token];
+        const entry = fixes.indexOf(filed[i - 1], position);
+        const exit = entry === -1 ? -1 : fixes.indexOf(filed[i + 1], entry + 1);
+        if (exit === -1 || !hasAirway(filed.slice(i - 1, i + 2))) return [token];
 
-        const crossed = entry < exit ? fixes.slice(entry + 1, exit) : fixes.slice(exit + 1, entry).reverse();
-        return [token, ...crossed.flatMap((fix) => [fix, token])];
+        position = exit;
+        return [token, ...fixes.slice(entry + 1, exit).flatMap((fix) => [fix, token])];
     });
 
     return {filed, flown};
@@ -299,7 +298,7 @@ const isForFlight = (restriction: Restriction, {destination: query, aircraft, or
         && (!origin || !destination.origin || isSameSource(destination.origin, origin));
 }
 
-const getRoutingMatch = (restriction: Restriction, {filed, flown}: Route, {origin, loose}: FlightOptions) =>
+const getRoutingMatch = (restriction: Restriction, {filed, flown}: FiledRoute, {origin, loose}: FlightOptions) =>
     restriction.routings
         .filter(({traffic}) => !origin || traffic.length === 0 || traffic.some((facility) => isSameSource(facility, origin)))
         .map((routing): Match => {
@@ -308,7 +307,7 @@ const getRoutingMatch = (restriction: Restriction, {filed, flown}: Route, {origi
         })
         .reduce<Match | undefined>((best, match) => match.score > (best?.score ?? 0) ? match : best, undefined);
 
-const findHandoffs = (sop: SopIndex, route: Route, options: FlightOptions): Handoff[] => {
+const findHandoffs = (sop: SopIndex, route: FiledRoute, options: FlightOptions): Handoff[] => {
     const groups = new Map<string, Match[]>();
 
     for (const restriction of sop.restrictions) {
@@ -445,17 +444,14 @@ export const compareRoutes = (routes: string[]) => {
 }
 
 /** If a filed route has this published route in it, like "DORRN CAVLR#" in "GVE DORRN CAVLR4". */
-export const matchesPublishedRoute = (sop: SopIndex, published: string, route: string, loose: boolean) =>
-    clean(route) !== '' && parseRoutings(published).some((routing) => scoreRouting(routing, parseRoute(sop, route).flown, loose) > 0);
+export const matchesPublishedRoute = (published: string, {flown}: FiledRoute, loose: boolean) =>
+    parseRoutings(published).some((routing) => scoreRouting(routing, flown, loose) > 0);
 
 export const findHandoffPath = (sop: SopIndex, input: FlightOptions): HandoffPath => {
     const origin = clean(input.origin);
     const options = {...input, destination: clean(input.destination), origin: /^\d$/.test(origin) ? `0${origin}` : origin};
-    const {config, destination} = options;
-    if (!destination || !clean(options.route)) return {steps: [], conditional: []};
-
-    // Empty for "DCT", which is still a route that "(DIRECT)" and "(ANY)" match.
-    const route = parseRoute(sop, options.route);
+    const {config, destination, route} = options;
+    if (!destination) return {steps: [], conditional: []};
 
     const getPositionOf = (id: string) => getPosition(sop, config, id);
 
