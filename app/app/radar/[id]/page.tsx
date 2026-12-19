@@ -112,7 +112,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
                                            autoReleases={isOisEnabled()}/>
                 <RadarTabs facilityId={id} initialNotices={notices}/>
                 <ButtonsTray radar={radar}/>
-                <Viewer/>
+                <Viewer isEnroute={radar.isEnrouteFacility}/>
             </Grid>
         </MessagesProvider>
     );

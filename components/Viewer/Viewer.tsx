@@ -13,6 +13,7 @@ import ReleaseWindow from "@/components/Viewer/ReleaseWindow";
 import ConflictProbingInformation from "@/components/ConflictProbing/ConflictProbingInformation";
 import AircraftLookup from "@/components/Viewer/AircraftLookup";
 import SeparationHelper from "@/components/Viewer/SeparationHelper";
+import HandoffRestrictions from "@/components/Viewer/HandoffRestrictions";
 import CallsignLookup from "@/components/Viewer/CallsignLookup";
 import ViewerButton from "@/components/Viewer/ViewerButton";
 import {SlotParams, useViewer, VIEWER_SLOTS} from "@/hooks/useViewer";
@@ -25,12 +26,16 @@ const DISPLAY_LABELS: Record<string, string> = {
     wx: 'WX',
     sop: 'SOP',
     prd: 'PRD',
+    restrictions: 'RESTRICTIONS',
     cs: 'C/S',
     acft: 'ACFT',
     airspace: 'ARPSC',
     'set-airport': 'ARP/SET',
     rel: 'REL',
 };
+
+// The tray only has the buttons of these for enroute, but the URL can be changed by hand.
+const ENROUTE_VIEWERS = ['conflict-probing', 'restrictions'];
 
 const getLabel = (slot: string, {viewer, facility, startAirport, urlName}: SlotParams) => {
     if (!viewer) return `V${slot}`;
@@ -41,7 +46,7 @@ const getLabel = (slot: string, {viewer, facility, startAirport, urlName}: SlotP
     return `V${slot} · ${name}${subtitle ? ` / ${subtitle}` : ''}`;
 }
 
-export default function Viewer() {
+export default function Viewer({isEnroute}: { isEnroute?: boolean }) {
 
     const {activeSlot, getSlot, hrefToSelect} = useViewer();
 
@@ -78,7 +83,7 @@ export default function Viewer() {
                     return (
                         <Activity key={slot} mode={slot === activeSlot ? 'visible' : 'hidden'}>
                             <Box sx={{height: '100%',}}>
-                                <ViewerContent {...params}/>
+                                <ViewerContent {...params} isEnroute={isEnroute}/>
                             </Box>
                         </Activity>
                     );
@@ -88,7 +93,11 @@ export default function Viewer() {
     );
 }
 
-function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
+function ViewerContent({viewer, facility, url, startAirport, isEnroute}: SlotParams & { isEnroute?: boolean }) {
+    if (viewer && ENROUTE_VIEWERS.includes(viewer) && !isEnroute) {
+        return <Typography sx={{p: 2,}}>Only for enroute controllers.</Typography>;
+    }
+
     switch (viewer) {
         case 'url':
             return <UrlViewer url={url || ''}/>;
@@ -104,6 +113,8 @@ function ViewerContent({viewer, facility, url, startAirport}: SlotParams) {
             return <SopViewer facility={facility}/>;
         case 'prd':
             return <PreferredRoutes startAirport={startAirport}/>;
+        case 'restrictions':
+            return <HandoffRestrictions/>;
         case 'cs':
             return <CallsignLookup/>;
         case 'acft':
