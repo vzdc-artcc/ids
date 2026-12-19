@@ -1,6 +1,7 @@
 'use client'
 import React, {useRef, useState} from 'react';
 import {
+    Box,
     Button,
     Dialog,
     DialogActions,
@@ -134,21 +135,25 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
 
     return (
         <>
-            <Grid size={5} sx={{border: 1, height: 250, overflowY: 'auto',}}>
+            <Grid size={5} sx={{border: 1, height: 250, display: 'flex', flexDirection: 'column',}}>
                 <Typography variant="h6">RELEASE</Typography>
-                <ReleasePeekField facility={facility} compact/>
-                {releaseRequests.map((releaseRequest) => (
-                        <Typography key={releaseRequest.id}
-                                    style={{ cursor: 'pointer', }}
-                                    color={getColor(releaseRequest.status)} sx={{ backgroundColor: releaseRequest.status === "ACTIVE" ? 'limegreen' : 'inherit'}}>
-                            <Tooltip title="Delete release request">
-                                <IconButton size="small" sx={{ p: 0, m: 0, mx: 1, }} onClick={() => clickDeleteReleaseRequest(releaseRequest.id)}>
-                                    <RemoveCircleOutline fontSize="small" />
-                                </IconButton>
-                            </Tooltip>
-                            <span onClick={() => setUpdateReleaseRequest(releaseRequest)}><b>{releaseRequest.callsign}</b><FiledArrivalMismatch request={releaseRequest}/> | <i style={{ color: releaseRequest.freeText ? 'red' : 'inherit', }}>{releaseRequest.initState}&nbsp;</i> {!releaseRequest.released && releaseRequest.queuePosition >= 0 && `(${releaseRequest.destination}-${releaseRequest.queuePosition + 1})`} | {getReleaseTimeText(releaseRequest)}<ReleaseSourceTag request={releaseRequest}/>{releaseRequest.initFacility !== facility ? ` | ${releaseRequest.initFacility}` : ''}</span>
-                        </Typography>
-                    ))}
+                <Box sx={{flex: 1, minHeight: 0, overflowY: 'auto',}}>
+                    {releaseRequests.map((releaseRequest) => (
+                            <Typography key={releaseRequest.id}
+                                        style={{ cursor: 'pointer', }}
+                                        color={getColor(releaseRequest.status)} sx={{ backgroundColor: releaseRequest.status === "ACTIVE" ? 'limegreen' : 'inherit'}}>
+                                <Tooltip title="Delete release request">
+                                    <IconButton size="small" sx={{ p: 0, m: 0, mx: 1, }} onClick={() => clickDeleteReleaseRequest(releaseRequest.id)}>
+                                        <RemoveCircleOutline fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
+                                <span onClick={() => setUpdateReleaseRequest(releaseRequest)}><b>{releaseRequest.callsign}</b><FiledArrivalMismatch request={releaseRequest}/> | <i style={{ color: releaseRequest.freeText ? 'red' : 'inherit', }}>{releaseRequest.initState}&nbsp;</i> {!releaseRequest.released && releaseRequest.queuePosition >= 0 && `(${releaseRequest.destination}-${releaseRequest.queuePosition + 1})`} | {getReleaseTimeText(releaseRequest)}<ReleaseSourceTag request={releaseRequest}/>{releaseRequest.initFacility !== facility ? ` | ${releaseRequest.initFacility}` : ''}</span>
+                            </Typography>
+                        ))}
+                </Box>
+                <Box sx={{flexShrink: 0, borderTop: 1,}}>
+                    <ReleasePeekField facility={facility} compact/>
+                </Box>
             </Grid>
             <Dialog open={!!updateReleaseRequest} onClose={() => setUpdateReleaseRequest(undefined)} maxWidth="sm" fullWidth>
                 {updateReleaseRequest &&

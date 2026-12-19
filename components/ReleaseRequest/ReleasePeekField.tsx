@@ -1,7 +1,7 @@
 'use client';
 import React, {useState, useTransition} from 'react';
 import {Box, Button, IconButton, InputAdornment, InputBase, NativeSelect, Stack, TextField, Typography} from "@mui/material";
-import {Search} from "@mui/icons-material";
+import {Close, Search} from "@mui/icons-material";
 import {toast} from "react-toastify";
 import {createReleaseRequest, peekRelease, ReleasePeek} from "@/actions/release";
 import {getReleaseTimeText, RELEASE_SOURCE_TAGS} from "@/lib/releaseRequest";
@@ -10,7 +10,7 @@ import {AIRCRAFT_STATES, AIRCRAFT_TYPES} from "@/types";
 
 /**
  * Shows the release time of any callsign without requesting one, and can then request it.
- * Compact: small, for the release widget.
+ * Compact: small, for the bottom of the release widget. Its result opens upward.
  */
 export default function ReleasePeekField({facility, compact = false}: { facility: string, compact?: boolean }) {
 
@@ -54,22 +54,29 @@ export default function ReleasePeekField({facility, compact = false}: { facility
     if (compact) {
         return (
             // Typography, so the result has the theme's font and not the browser's.
-            <Typography component="div" sx={{fontSize: 12, lineHeight: 1.3,}}>
+            <Typography component="div" sx={{fontSize: 16, lineHeight: 1.3, px: 0.5,}}>
+                {/* Above the input, so the input stays in place when a result opens. */}
+                {peek && <Box aria-live="polite" sx={{pt: 0.25, overflowWrap: 'anywhere',}}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                        <span title={peek.filed}><b>{peek.callsign}</b>{peek.route && ` ${peek.route}`}</span>
+                        <IconButton size="small" onClick={clear} aria-label="Clear the peek" sx={{p: 0,}}>
+                            <Close sx={{fontSize: 14,}}/>
+                        </IconButton>
+                    </Stack>
+                    <Box sx={{color: releaseColor,}}>{peek.release}<SourceTag peek={peek}/></Box>
+                    {peek.requestable && <RequestFromPeek peek={peek} facility={facility} compact onDone={clear}/>}
+                </Box>}
                 <InputBase
                     value={callsign}
                     onChange={onChange}
                     onKeyDown={onKeyDown}
-                    placeholder="PEEK CALLSIGN"
+                    placeholder="CALLSIGN RELEASE TIME"
                     autoComplete="off"
+                    fullWidth
                     endAdornment={button}
                     inputProps={{'aria-label': 'Peek at the release of a callsign', style: {padding: 0,}}}
-                    sx={{fontSize: 12, width: 130, borderBottom: 1, borderColor: 'divider',}}
+                    sx={{fontSize: 16,}}
                 />
-                {peek && <Box component="span" aria-live="polite" title={peek.filed} sx={{ml: 1,}}>
-                    <b>{peek.callsign}</b>{peek.route && ` ${peek.route}`} <span style={{color: releaseColor,}}>{peek.release}</span>
-                    <SourceTag peek={peek}/>
-                </Box>}
-                {peek?.requestable && <RequestFromPeek peek={peek} facility={facility} compact onDone={clear}/>}
             </Typography>
         );
     }
@@ -140,7 +147,7 @@ function RequestFromPeek({peek, facility, compact = false, onDone}: {
 
     const fontSize = compact ? 12 : 14;
     return (
-        <Stack direction="row" spacing={1} alignItems="center" sx={{mt: compact ? 0.25 : 1,}}>
+        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{mt: compact ? 0.25 : 1,}}>
             <NativeSelect value={initState} onChange={(e) => setInitState(e.target.value)}
                           inputProps={{'aria-label': 'Status'}} sx={{fontSize,}}>
                 {AIRCRAFT_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
