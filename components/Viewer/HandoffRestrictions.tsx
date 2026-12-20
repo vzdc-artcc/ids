@@ -19,7 +19,14 @@ import FlightPlanSearch, {type FiledFlight} from "@/components/Restrictions/Flig
 import HandoffTimeline from "@/components/Restrictions/HandoffTimeline";
 import {useFiledRoute} from "@/hooks/useFiledRoute";
 import {useServerQuery} from "@/hooks/useServerQuery";
-import {compareRoutes, findHandoffPath, getPublishedRoutes, matchesPublishedRoute, type SopIndex} from "@/lib/restrictions";
+import {
+    compareRoutes,
+    findGroupDestinations,
+    findHandoffPath,
+    getPublishedRoutes,
+    matchesPublishedRoute,
+    type SopIndex
+} from "@/lib/restrictions";
 import type {SopAircraft, SectorConfig} from "@/types";
 
 const CONFIGS: { value: SectorConfig, label: string }[] = [
@@ -55,11 +62,10 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
     const [origin, setOrigin] = useState('');
     const [altitude, setAltitude] = useState('');
     const [loose, setLoose] = useState(false);
+    const [pickedGroup, setPickedGroup] = useState('');
 
-    const publishedRoutes = compareRoutes(getPublishedRoutes(sop, destination, aircraft || undefined));
     const {route: filedRoute, loading: fixesLoading, failed: fixesFailed} = useFiledRoute(route);
-
-    const path = findHandoffPath(sop, {
+    const options = {
         destination,
         route: filedRoute,
         config,
@@ -67,7 +73,16 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
         origin,
         altitude: Number(altitude) || undefined,
         loose,
-    });
+    };
+
+    // An airport that the SOP does not name, like KTEB, gets the restrictions of its group, like "EWR SATS".
+    const groups = findGroupDestinations(sop, options);
+    const group = groups.length === 1 ? groups[0] : groups.find((label) => label === pickedGroup);
+    const isPickingGroup = groups.length > 1 && !group;
+    const sopDestination = group ?? destination;
+
+    const publishedRoutes = compareRoutes(getPublishedRoutes(sop, sopDestination, aircraft || undefined));
+    const path = findHandoffPath(sop, {...options, destination: sopDestination});
 
     const fillIn = (flight?: FiledFlight) => {
         setDestination(flight?.destination.toUpperCase() ?? '');
@@ -75,6 +90,7 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
         setAircraft(flight?.aircraft ?? '');
         setAltitude(flight?.altitude ? String(flight.altitude) : '');
         setOrigin('');
+        setPickedGroup('');
         // The aircraft and altitude narrow down the restrictions, so they have to be in view.
         if (flight) setShowOptions(true);
     };
@@ -92,7 +108,11 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
                         size="small"
                         options={sop.destinations}
                         inputValue={destination}
-                        onInputChange={(event, value) => event && setDestination(value.toUpperCase())}
+                        onInputChange={(event, value) => {
+                            if (!event) return;
+                            setDestination(value.toUpperCase());
+                            setPickedGroup('');
+                        }}
                         renderInput={(params) => <TextField {...params} variant="filled" color="warning" label="Destination"
                                                             placeholder="Ex. KIAD"/>}
                     />
@@ -153,7 +173,9 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
                     {fixesFailed && <Typography variant="body2" color="orange" sx={{mt: 1.5,}}>
                         Could not check the fixes along the airways. Restrictions that start partway along an airway may be missing.
                     </Typography>}
-                    {isEmpty
+                    {groups.length > 0 && <GroupNotice airport={destination.trim()} groups={groups} group={group}
+                                                       onPick={setPickedGroup}/>}
+                    {isPickingGroup ? null : isEmpty
                         ? <Typography sx={{my: 2,}}>No published restrictions.</Typography>
                         : <HandoffTimeline sop={sop} config={config} path={path}/>}
                 </>}
@@ -164,6 +186,37 @@ function RestrictionSearch({sop}: { sop: SopIndex }) {
                 </Typography>
             </Grid>
         </Grid>
+    );
+}
+
+/** Says that the restrictions are those of a group of airports, or asks which group it is if the route fits several. */
+function GroupNotice({airport, groups, group, onPick}: {
+    airport: string,
+    groups: string[],
+    group?: string,
+    onPick: (group: string) => void,
+}) {
+    if (groups.length === 1) {
+        return (
+            <Typography variant="body2" color="orange" sx={{mt: 1.5,}}>
+                {airport} is not in the SOP. Showing the restrictions for <b>{group}</b>, which match the route.
+            </Typography>
+        );
+    }
+
+    return (
+        <Box sx={{mt: 1.5,}}>
+            <Typography variant="body2" color="orange" gutterBottom>
+                {airport} is not in the SOP. The route matches the restrictions of {groups.length} destinations.
+                {group ? ' Showing the ones for ' : ' Pick the one that '}{group ? <b>{group}</b> : `${airport} belongs to`}.
+            </Typography>
+            <ButtonGroup size="small" variant="contained" disableElevation aria-label="Destination in the SOP">
+                {groups.map((label) => (
+                    <Button key={label} color={label === group ? 'warning' : 'inherit'} aria-pressed={label === group}
+                            onClick={() => onPick(label)}>{label}</Button>
+                ))}
+            </ButtonGroup>
+        </Box>
     );
 }
 

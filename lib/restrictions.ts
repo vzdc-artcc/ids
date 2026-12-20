@@ -293,13 +293,57 @@ const isForDestination = ({label, group, airports}: Destination, query: string) 
 const isForAircraft = (restriction: Restriction, aircraft?: SopAircraft) =>
     !aircraft || [restriction.destination.aircraft, restriction.aircraft].every((types) => !types || types.includes(aircraft));
 
-const isForFlight = (restriction: Restriction, {destination: query, aircraft, origin, altitude}: FlightOptions) => {
+/** "5" is sector 05. */
+const normalizeOptions = (input: FlightOptions): FlightOptions => {
+    const origin = clean(input.origin);
+    return {...input, destination: clean(input.destination), origin: /^\d$/.test(origin) ? `0${origin}` : origin};
+}
+
+/** If the restriction is for the type, altitude, and origin of the flight, whatever its destination. */
+const isForTraffic = (restriction: Restriction, {aircraft, origin, altitude}: FlightOptions) => {
     const {destination} = restriction;
 
-    return isForDestination(destination, query)
-        && isForAircraft(restriction, aircraft)
+    return isForAircraft(restriction, aircraft)
         && (!altitude || (altitude >= (destination.minAltitude ?? 0) && altitude <= (destination.maxAltitude ?? Infinity)))
         && (!origin || !destination.origin || isSameSource(destination.origin, origin));
+}
+
+const isForFlight = (restriction: Restriction, options: FlightOptions) =>
+    isForDestination(restriction.destination, options.destination) && isForTraffic(restriction, options);
+
+/**
+ * The groups of airports of the SOP, like "EWR SATS" or "ACY+" (ACY and its satellites), that an airport it does not name
+ * may belong to: KTEB is one of the "EWR SATS". The route tells: a routing only counts if it ends where the route ends,
+ * usually with the STAR, so that a route that only passes through does not count. Of those, the routings with the most
+ * fixes win. Empty if the SOP names the airport, or if no group fits. More than one if the route does not tell them apart.
+ */
+export const findGroupDestinations = (sop: SopIndex, input: FlightOptions): string[] => {
+    const options = normalizeOptions(input);
+    const query = options.destination;
+    if (!/^[A-Z0-9]{3,4}$/.test(query) || sop.restrictions.some(({destination}) => isForDestination(destination, query))) return [];
+
+    // Some routes end with the airport itself.
+    const airport = getAirportId(query);
+    const ids = [query, airport, airport.replace(/^K(?=[A-Z]{3}$)/, '')];
+    const last = options.route.filed.filter((token) => !ids.includes(token)).at(-1);
+    if (!last) return [];
+
+    const scores = new Map<string, number>();
+    for (const restriction of sop.restrictions) {
+        const {label, group} = restriction.destination;
+        if (restriction.table === 'C' || !(group || label.endsWith('+')) || !isForTraffic(restriction, options)) continue;
+
+        for (const routing of restriction.routings) {
+            const {tokens, traffic} = routing;
+            if (tokens.length === 0 || !matchesToken(tokens[tokens.length - 1], last)) continue;
+            if (options.origin && traffic.length > 0 && !traffic.some((facility) => isSameSource(facility, options.origin))) continue;
+            const score = scoreRouting(routing, options.route.flown, options.loose);
+            if (score > (scores.get(label) ?? 0)) scores.set(label, score);
+        }
+    }
+
+    const best = Math.max(0, ...scores.values());
+    return [...scores].filter(([, score]) => score === best).map(([label]) => label).sort();
 }
 
 const getRoutingMatch = (restriction: Restriction, {filed, flown}: FiledRoute, {origin, loose}: FlightOptions) =>
@@ -452,8 +496,7 @@ export const matchesPublishedRoute = (published: string, {flown}: FiledRoute, lo
     parseRoutings(published, []).some((routing) => scoreRouting(routing, flown, loose) > 0);
 
 export const findHandoffPath = (sop: SopIndex, input: FlightOptions): HandoffPath => {
-    const origin = clean(input.origin);
-    const options = {...input, destination: clean(input.destination), origin: /^\d$/.test(origin) ? `0${origin}` : origin};
+    const options = normalizeOptions(input);
     const {config, destination, route} = options;
     if (!destination) return {steps: [], conditional: []};
 
