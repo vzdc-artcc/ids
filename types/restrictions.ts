@@ -24,6 +24,8 @@ export type DescendVia = {
     bottom: number,
     joinBy: string,
     handoff: string,
+    /** The sectors whose "D/V" handoff it is for, if the STAR has a join-by fix for each transition. */
+    sectors?: string[],
 }
 
 /** What restrictions/sop_extract.py reads from the SOP, without the parts that the IDS does not use. */

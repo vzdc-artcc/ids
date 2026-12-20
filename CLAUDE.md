@@ -18,6 +18,7 @@ Live at ids.vzdc.org.
 - `app/admin`: settings for airports, radars and sectors, airspaces, flow presets, and the order of facilities.
 - `app/api`: routes for the websocket server, the vZDC website (`sectors`, `sector`, `radar`), vATIS flow, OIS sync, and exports.
 - `components/Viewer`: one component for each viewer tray tool. The tray buttons are in `components/Tray/ButtonsTray.tsx`.
+- `restrictions`: the ZDC SOP data of the RSTR viewer, and the script that builds it from the PDF. Read `restrictions/README.md` before you change it, `lib/restrictions.ts`, or the viewer.
 - `lib`: shared logic, such as releases and OIS (`releaseRequest.ts`, `ois.ts`, `oisRelease.ts`, `releaseTime.ts`), messages (`messageStore.ts`, `messages.ts`), TMU templates (`tmuTemplates.ts`), METAR, SIGMETs, and conflicts.
 
 ## Related services

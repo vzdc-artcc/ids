@@ -124,7 +124,7 @@ function Restriction({text, qualifier, descendVia}: HandoffRestriction) {
             </Typography>
             {descendVia.map(({via, bottom, joinBy, handoff}) => (
                 <Typography key={via} variant="body2" color="text.secondary">
-                    Bottom <b>{bottom}</b> · {joinBy} · {handoff}{descendVia.length > 1 && via && ` (${via})`}
+                    {via && `Via ${via} · `}Bottom <b>{bottom}</b> · {joinBy} · {handoff}
                 </Typography>
             ))}
         </>

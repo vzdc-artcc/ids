@@ -27,6 +27,8 @@ or move pages still work):
   Ch 5 Sec 3           TRACON-to-TRACON handoff codes
   Ch 5 Sec 4 / 5       exit restrictions to internal and external facilities
   5-5-11               final ZDC airspace fix by airway
+Then it works out which sector hands off each transition of a STAR whose join-by fix depends on the
+transition (see link_descend_via), with descend-via-sectors.json for what the SOP does not say.
 Each restriction row keeps its text exactly as printed, plus bold (core airport)
 and grey-highlight (changed this revision) flags and its page number.
 """
@@ -38,7 +40,7 @@ try:
 except ImportError:
     sys.exit('This tool needs pdfplumber:  pip install pdfplumber')
 
-VERSION = '1.0'
+VERSION = '1.1'
 HEAD = re.compile(r'^(\d+)[–-](\d+)[–-](\d+)\.\s+(.+)$')       # 4–5–3. SECTOR PROCEDURES (RECEIVED)
 CHAP = re.compile(r'^Chapter (\d+)\.\s+(.+)$')
 SECT = re.compile(r'^Section (\d+)\.\s+(.+)$')
@@ -395,6 +397,83 @@ def cross_check(data):
     return out
 
 
+# ---------------------------------------------------------------- descend-via sectors
+OVERRIDES = Path(__file__).parent / 'descend-via-sectors.json'
+
+
+def load_overrides():
+    """{"KIAD GIBBZ#": {"05": ["MGW"], "37": ["JARLO", "SITTR"]}}: the transitions that each sector hands off."""
+    if not OVERRIDES.exists():
+        return {}
+    try:
+        return json.loads(OVERRIDES.read_text(encoding='utf-8'))
+    except ValueError as e:
+        sys.exit(f'{OVERRIDES.name} is not valid JSON: {e}')
+
+
+def link_descend_via(data, overrides):
+    """Some STARs have a join-by fix for each transition, like the GIBBZ: MOSLE from MGW, KILMR from JARLO/SITTR.
+    Each sector that hands the STAR off with "D/V" works some of its transitions, but the D/V line does not say which.
+    In order, this takes them from:
+      1. the SOP: a row into the sector for the same airport whose routing names the transition and the STAR,
+         like "[HBUDA/THHMP] RAVNN#" into 20
+      2. descend-via-sectors.json, for what the SOP does not say
+      3. elimination: if one sector is left, it has the transitions that are left
+    Sets 'sectors' on each descend-via row, and returns lines for the report."""
+    words = lambda text: set(re.findall(r'[A-Z0-9#]+', text.upper()))
+    airports = lambda text: {a if len(a) == 4 else 'K' + a
+                             for a in (x.rstrip('+') for x in norm(text).upper().split(' ')[0].split('/')) if a}
+    rows = [r for r in data['rows'] if r['table'] in ('G', 'R', 'X')]
+    stars = {}
+    for d in data['descendVia']:
+        d.pop('sectors', None)
+        stars.setdefault(f"{d['airport']} {d['star']}", []).append(d)
+
+    lines = []
+    for key, dvs in stars.items():
+        if len(dvs) < 2 or not all(d['via'] for d in dvs):
+            continue
+        apt, star = key.split(' ')
+        for_star = [r for r in rows if apt in airports(r['for']) and star in words(r['routing'])]
+        # "D/V", also with more text, like "D/V, AOB 240"
+        senders = sorted({r['from'] for r in for_star if re.search(r'(^|[\s,;])D/V([\s,;]|$)', norm(r['restriction']).upper())})
+        fixes = [set(d['via'].split('/')) for d in dvs]
+        links = [{s for s in senders if any(r['to'] == s and f & words(r['routing']) for r in for_star)} for f in fixes]
+        source = ['SOP' if link else '' for link in links]
+
+        for sector, named in overrides.get(key, {}).items():
+            hits = [i for i, f in enumerate(fixes) if f & set(named)]
+            if sector not in senders or not hits:
+                lines.append(f"  [stale] {OVERRIDES.name}: {key} {sector} {'/'.join(named)} is not a D/V handoff of the SOP")
+            for i in hits:
+                if source[i] == 'SOP':
+                    note = 'agrees with the SOP and can go' if links[i] == {sector} else 'disagrees with the SOP, which wins'
+                    lines.append(f"  [override] {OVERRIDES.name}: {key} {sector} {dvs[i]['via']} {note}")
+                else:
+                    links[i].add(sector)
+                    source[i] = OVERRIDES.name
+
+        left = [s for s in senders if not any(s in link for link in links)]
+        if len(left) == 1:
+            for i, link in enumerate(links):
+                if not link:
+                    link.add(left[0])
+                    source[i] = 'only one left'
+
+        for d, link, src in zip(dvs, links, source):
+            if link:
+                d['sectors'] = sorted(link)
+                lines.append(f"  {key} {d['via']} -> {', '.join(d['sectors'])} ({src})")
+            else:
+                lines.append(f"  [unknown] {key} {d['via']}: no sector of {', '.join(senders) or 'none'}. "
+                             f"Add it to {OVERRIDES.name}")
+
+    for key in overrides:
+        if key not in stars:
+            lines.append(f"  [stale] {OVERRIDES.name}: {key} has no descend-via rows in the SOP")
+    return lines
+
+
 # ---------------------------------------------------------------- outputs
 def write_sqlite(data, path):
     path.unlink(missing_ok=True)
@@ -407,7 +486,7 @@ def write_sqlite(data, path):
     CREATE TABLE terminal_assumed(config TEXT, facility TEXT, sector TEXT);
     CREATE TABLE restrictions(id INTEGER PRIMARY KEY, src TEXT, page INTEGER, tbl TEXT, owner TEXT, config TEXT,
         for_text TEXT, routing TEXT, restriction TEXT, other TEXT, from_id TEXT, to_id TEXT, bold INTEGER, changed INTEGER);
-    CREATE TABLE descend_via(airport TEXT, star TEXT, via TEXT, bottom INTEGER, join_by TEXT, handoff TEXT);
+    CREATE TABLE descend_via(airport TEXT, star TEXT, via TEXT, bottom INTEGER, join_by TEXT, handoff TEXT, sectors TEXT);
     CREATE TABLE tracon_handoff_codes(from_fac TEXT, to_fac TEXT, code TEXT);
     CREATE TABLE airway_exit_fixes(airway TEXT, fix TEXT, facility TEXT);
     CREATE INDEX r_for ON restrictions(for_text); CREATE INDEX r_from ON restrictions(from_id); CREATE INDEX r_to ON restrictions(to_id);
@@ -420,13 +499,15 @@ def write_sqlite(data, path):
     db.executemany('INSERT INTO restrictions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                    [(r['id'], r['src'], r['page'], r['table'], r['owner'], r.get('config'), r['for'], r['routing'], r['restriction'],
                      r['other'], r['from'], r['to'], int(r['bold']), int(r['changed'])) for r in data['rows']])
-    db.executemany('INSERT INTO descend_via VALUES(:airport,:star,:via,:bottom,:joinBy,:handoff)', data['descendVia'])
+    db.executemany('INSERT INTO descend_via VALUES(?,?,?,?,?,?,?)',
+                   [(d['airport'], d['star'], d['via'], d['bottom'], d['joinBy'], d['handoff'], '/'.join(d.get('sectors', [])))
+                    for d in data['descendVia']])
     db.executemany('INSERT INTO tracon_handoff_codes VALUES(:from,:to,:code)', data['traconHandoffCodes'])
     db.executemany('INSERT INTO airway_exit_fixes VALUES(:airway,:fix,:facility)', data['airwayExitFixes'])
     db.commit(); db.close()
 
 
-def report(data, checks):
+def report(data, checks, links):
     from collections import Counter
     c = Counter(r['table'] for r in data['rows'])
     names = {'G': 'sector Given', 'R': 'sector Received', 'X': 'Ch 5 exit', 'C': 'Ch 3 configuration'}
@@ -439,12 +520,22 @@ def report(data, checks):
         L.append(f"Read problems ({len(data['extractIssues'])}):")
         L += [f"  [{i['type']}] {i.get('src') or ''} p{i.get('page', '?')}: {i['text']}" for i in data['extractIssues']]
         L.append('')
+    if links:
+        L.append('Descend-via sectors (the sector that hands off each transition):')
+        L += links
+        L.append('')
     fmt = lambda a: f"{a[0]['src']} p{a[0]['page']}  {a[0]['for']} | {a[0]['routing']} | {' + '.join(r['restriction'] for r in a)} | {a[0]['from']}->{a[0]['to']}"
     L.append(f'SOP consistency ({len(checks)} findings):')
     for k in ('restriction differs', 'routing differs', 'missing'):
         for x in (x for x in checks if x['kind'] == k):
             L.append(f"  [{k}] {fmt(x['a'])}" + (f"\n      vs {fmt(x['b'])}" if x['b'] else f"  ({x['note']})"))
     return '\n'.join(L) + '\n'
+
+
+def write(data, a):
+    (a.out / 'sop-data.json').write_text(json.dumps(data, separators=(',', ':')))
+    if not a.no_sqlite:
+        write_sqlite(data, a.out / 'sop-data.sqlite')
 
 
 def main():
@@ -461,7 +552,13 @@ def main():
         try:
             old = json.loads(jpath.read_text())
             if old['doc'].get('sha256') == sha and old['doc'].get('extractor') == VERSION:
-                print(report(old, cross_check(old)))
+                # descend-via-sectors.json may have changed, and that needs no new read of the PDF.
+                before = json.dumps(old['descendVia'])
+                links = link_descend_via(old, load_overrides())
+                if json.dumps(old['descendVia']) != before:
+                    write(old, a)
+                    print(f'Updated the descend-via sectors in {jpath}.')
+                print(report(old, cross_check(old), links))
                 print(f'{a.pdf.name} is already indexed in {jpath} (use --force to redo).')
                 return
         except (ValueError, KeyError):
@@ -469,10 +566,9 @@ def main():
     print(f'Reading {a.pdf.name}…', flush=True)
     data = build(a.pdf)
     data['doc'].update(sha256=sha, extractor=VERSION, source=a.pdf.name)
-    jpath.write_text(json.dumps(data, separators=(',', ':')))
-    if not a.no_sqlite:
-        write_sqlite(data, a.out / 'sop-data.sqlite')
-    print(report(data, cross_check(data)))
+    links = link_descend_via(data, load_overrides())
+    write(data, a)
+    print(report(data, cross_check(data), links))
     print(f"Wrote sop-data.json{'' if a.no_sqlite else ' and sop-data.sqlite'} to {a.out}")
 
 

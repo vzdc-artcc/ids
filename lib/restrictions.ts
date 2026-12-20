@@ -419,10 +419,47 @@ const sortSectors = (handoffs: Handoff[]) => {
     return [...sorted, ...sectors.filter((sector) => !sorted.includes(sector))];
 }
 
-const findDescendVia = (sop: SopIndex, destination: string, route: string[]): DescendVia[] =>
-    sop.data.descendVia.filter(({airport, star, via}) => airport === getAirportId(destination)
-        && route.some((token) => matchesToken(star, token))
-        && (!via || via.split('/').some((fix) => route.includes(fix))));
+/**
+ * The bottom altitude and join-by fix of a STAR, for the handoff from a sector. Where the SOP has one for each transition,
+ * the sector tells which (restrictions/sop_extract.py works it out), and otherwise the transition of the route does.
+ * `airports` are those of the row, so that a satellite of "RDU+" gets those of KRDU.
+ */
+const findDescendVia = (sop: SopIndex, airports: string[], route: string[], from: string): DescendVia[] => {
+    const forStar = getDescendViaRows(sop, airports, route);
+    const forSector = forStar.filter(({sectors}) => sectors?.includes(from));
+
+    return forSector.length > 0 ? forSector : forStar.filter((row) => isForFiledTransition(row, route));
+}
+
+/** "D/V", also with more text, like "D/V, AOB 240". */
+const isDescendVia = (restriction: string) => /(^|[\s,;])D\/V([\s,;]|$)/.test(clean(restriction));
+
+const getDescendViaRows = (sop: SopIndex, airports: string[], route: string[]) => sop.data.descendVia
+    .filter(({airport, star}) => airports.includes(airport) && route.some((token) => matchesToken(star, token)));
+
+const isForFiledTransition = ({via}: DescendVia, route: string[]) => !via || via.split('/').some((fix) => route.includes(fix));
+
+/** The airports of a row, or the destination for a row that is for a group without them. */
+const getRowAirports = ({destination: {airports}}: Restriction, destination: string) =>
+    airports.length > 0 ? airports : [getAirportId(destination)];
+
+/**
+ * Of the D/V handoffs of a STAR with a join-by fix for each transition, keeps those from the sectors that hand off the
+ * transition that was filed: "MGW GIBBZ6" only comes from 05. Keeps all of them if the route names no transition, or
+ * if none would be left. "Arriving from" wins over the route, because the aircraft may not be on it.
+ */
+const keepFiledTransition = (sop: SopIndex, handoffs: Handoff[], destination: string, route: string[]) => {
+    const isDescendViaHandoff = ({matches}: Handoff) => matches.every(({restriction}) => isDescendVia(restriction.restriction));
+    const isFromFiledTransition = (handoff: Handoff) => {
+        if (handoff.isFromOrigin) return true;
+        const rows = getDescendViaRows(sop, getRowAirports(handoff.matches[0].restriction, destination), route)
+            .filter((row) => row.via && row.sectors && isForFiledTransition(row, route));
+        return rows.length === 0 || rows.some(({sectors}) => sectors!.includes(handoff.from));
+    };
+
+    return handoffs.filter((handoff) => !isDescendViaHandoff(handoff) || isFromFiledTransition(handoff)
+        || !handoffs.some((other) => other.to === handoff.to && isDescendViaHandoff(other) && isFromFiledTransition(other)));
+}
 
 /** The position that works a sector. Facilities outside of ZDC stay as they are. */
 const getPosition = (sop: SopIndex, config: SectorConfig, id: string) => sop.positions[config][id] ?? id;
@@ -502,10 +539,12 @@ export const findHandoffPath = (sop: SopIndex, input: FlightOptions): HandoffPat
 
     const getPositionOf = (id: string) => getPosition(sop, config, id);
 
-    const describe = ({restriction: {restriction, destination: {qualifier}}}: Match): HandoffRestriction => ({
-        text: restriction,
-        qualifier: qualifier === destination ? undefined : qualifier,
-        descendVia: restriction.trim() === 'D/V' ? findDescendVia(sop, destination, route.flown) : [],
+    const describe = ({restriction: row}: Match): HandoffRestriction => ({
+        text: row.restriction,
+        qualifier: row.destination.qualifier === destination ? undefined : row.destination.qualifier,
+        descendVia: isDescendVia(row.restriction)
+            ? findDescendVia(sop, getRowAirports(row, destination), route.flown, row.from)
+            : [],
     });
 
     // The tables of a configuration have the handoffs between its positions.
@@ -522,7 +561,8 @@ export const findHandoffPath = (sop: SopIndex, input: FlightOptions): HandoffPat
     };
 
     const all = findHandoffs(sop, route, options);
-    const handoffs = keepBest(keepBest(all.filter(({condition}) => !condition), 'to'), 'from');
+    const handoffs = keepBest(keepBest(
+        keepFiledTransition(sop, all.filter(({condition}) => !condition), destination, route.flown), 'to'), 'from');
 
     const steps: PathStep[] = [];
     const visited: string[] = [];
