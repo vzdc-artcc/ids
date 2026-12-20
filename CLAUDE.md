@@ -40,7 +40,7 @@ Changes often span these repos. Check whether a change in one needs a matching c
 
 ## IDS User Guide
 
-The IDS User Guide teaches controllers how to use the IDS. The current version is `IDS User Guide v1.3.0.docx` in the user's Downloads folder, shared through Google Docs.
+The IDS User Guide teaches controllers how to use the IDS. It is a native Google Doc, "IDS User Guide v1.3.0", in the vZDC shared drive. Edit it there with the Google Docs connector (VATUSA account); ask the user for the link if you do not have it. The Word file `IDS User Guide v1.3.0.docx` next to it is the old copy: do not edit it.
 
 **Regenerate the guide whenever a change might affect it.** This covers any change that a controller can see or that changes how they use the IDS, for example:
 
@@ -49,17 +49,15 @@ The IDS User Guide teaches controllers how to use the IDS. The current version i
 - a change to colors, labels, layouts, limits, or wording shown on screen
 - anything that makes a screenshot or a sentence in the guide out of date
 
-When you make such a change, tell the user that the guide needs updating, and say which sections and screenshots. Offer to regenerate the guide. Do not overwrite the user's file without asking.
+When you make such a change, tell the user that the guide needs updating, and say which sections and screenshots. Offer to update the guide. Do not change it without asking.
 
 When you regenerate it:
 
 - Update the text, the screenshots, and the version number on the title page.
 - Write for controllers. Leave out technical details unless they are needed.
-- The guide must work in Google Docs:
-  - Put page breaks only on the paragraph that starts the new page, never as separate break paragraphs.
-  - Do not put tab characters in the header or footer.
-  - Place pictures inline, or in borderless two-column tables.
-  - Do not use multi-column sections.
-  - Point internal links at headings, using Word's `_Toc` names. Bookmark links break in PDFs that Google Docs exports. Names such as `_heading=h.…` stop Google Docs from opening the file.
-- Check the result: every link lands on its heading, the contents shows the right page numbers, and no page is left nearly empty.
+- Change the doc in place, so its link stays the same. Change only the words that change, and guard every write with the doc's revision.
+- Link to headings (Insert > Link > Headings), never to bookmarks: heading links stay clickable in the PDF that Google Docs exports.
+- Place pictures inline, or in borderless two-column tables, and do not use multi-column sections.
+- The contents is a Google Docs table of contents. After a change that adds, renames, or moves a heading, ask the user to refresh it, because the API cannot.
+- Check the result in a PDF export (File > Download > PDF, or the Drive connector): every link lands on its heading, the contents shows the right page numbers, and no page is left nearly empty.
 - Use made-up data in screenshots only where the real app cannot show it. Never run the app with the real OIS token or URL.
