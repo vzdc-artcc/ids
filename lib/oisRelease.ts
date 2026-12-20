@@ -1,7 +1,7 @@
 import type {Prisma, ReleaseRequest} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import {clearOisHolds, getDepartures, getFlight, isOisEnabled, issueOisRelease, OisDeparture, OisOutcome} from "@/lib/ois";
-import {getOis, shouldKeepReleaseRequest, toIdsAirport} from "@/lib/releaseRequest";
+import {getOis, isReleaseExpired, shouldKeepReleaseRequest, toIdsAirport} from "@/lib/releaseRequest";
 import type {OisHold, OisRelease} from "@/types";
 
 // Release requests whose time comes from OIS: the database side of lib/ois.ts.
@@ -31,6 +31,8 @@ export const getPendingText = (reason: Extract<OisOutcome, { released: false }>[
             return 'GROUND STOP';
         case 'awaiting_edct':
             return 'AWAITING EDCT';
+        case 'slot_too_early':
+            return 'ITS SLOT IS BEFORE IT IS READY';
         case 'failed':
             return 'NO AUTOMATIC TIME';
     }
@@ -56,13 +58,14 @@ const sharedWith = (request: ReleaseRequest, twin: ReleaseRequest, twinOis: OisR
 });
 
 /** Another active request for the same flight, which shares its release. */
-const findTwin = async (callsign: string, exceptIds: string[]) => {
+const findTwin = async (callsign: string, exceptIds: string[], {withTime = false} = {}) => {
     const now = Date.now();
     const twins = await prisma.releaseRequest.findMany({
         where: {callsign, id: {notIn: exceptIds}, released: true, ...autoWhere},
         orderBy: {initTime: 'desc'},
     });
-    return twins.find((twin) => shouldKeepReleaseRequest(twin, now));
+    // A request stays for a while after its time. It still owns its slot then, but a flight that missed it needs a new one.
+    return twins.find((twin) => shouldKeepReleaseRequest(twin, now) && !(withTime && isReleaseExpired(twin, now)));
 }
 
 /**
@@ -76,7 +79,7 @@ export const returnToOis = async (request: ReleaseRequest): Promise<{ request: R
     // Saved only while the TMU's time is as it was: a TMU may change it meanwhile.
     const unchanged = {id: request.id, released: request.released, releaseTime: request.releaseTime};
 
-    const twin = await findTwin(request.callsign, [request.id]);
+    const twin = await findTwin(request.callsign, [request.id], {withTime: true});
     const twinOis = twin && getOis(twin);
     if (twin && twinOis) {
         const data = sharedWith(request, twin, twinOis);
@@ -105,7 +108,7 @@ export const autoRelease = async (request: ReleaseRequest): Promise<ReleaseReque
     if (!isOisEnabled()) return request;
 
     // A second request for the same flight gets the same time, and must not move or clear the release of the first.
-    const twin = await findTwin(request.callsign, [request.id]);
+    const twin = await findTwin(request.callsign, [request.id], {withTime: true});
     const twinOis = twin && getOis(twin);
     if (twin && twinOis) {
         const data = sharedWith(request, twin, twinOis);
@@ -151,11 +154,18 @@ export const requestNewOisTime = async (request: ReleaseRequest, aircraftState: 
         aircraftState,
         readyAt,
         deadline: Date.now() + SUBMIT_BUDGET,
-        // The release of a twin is not this request's to move.
-        previous: previous?.holds.some(({mine}) => mine) ? previous : null,
+        previous,
     });
 
     if (!outcome.released) {
+        if (request.released && outcome.timeLost) {
+            // The old time would let the aircraft go at a time it can't make, or that OIS no longer has.
+            const {count} = await prisma.releaseRequest.updateMany({
+                where: {id: request.id, released: true, releaseTime: request.releaseTime, ...autoWhere},
+                data: {released: false, releaseTime: null, condition: null, ois: withoutOisTime(request)},
+            });
+            if (count > 0) await clearHoldsOf([request]);
+        }
         return {error: `${request.callsign}: ${getPendingText(outcome.reason)}. AWAITING TMU.`};
     }
 
@@ -221,7 +231,8 @@ export const withoutOisTime = (request: Pick<ReleaseRequest, 'ois'>) => {
 }
 
 const syncRequest = async (request: ReleaseRequest, ois: OisRelease, departure: OisDeparture | undefined, now: number) => {
-    const where = {id: request.id, released: true, ...autoWhere};
+    // Not if the request got a new time since it was read: that one is newer than what OIS said here.
+    const where = {id: request.id, released: true, releaseTime: request.releaseTime, ...autoWhere};
     // The last time OIS showed for the flight. Only a change of it is news: the departures view shows one time per
     // flight, which is not always the latest of its slots.
     const seenCfr = departure && !departure.wheels_up_proposed ? departure.cfr?.toISOString() : undefined;
@@ -257,6 +268,8 @@ const syncRequest = async (request: ReleaseRequest, ois: OisRelease, departure: 
             where,
             data: {released: false, releaseTime: null, condition: null, ois: toJson({...ois, auto: false, holds: []})},
         });
+        // The request forgets its other slots, so nothing would free them later. Not awaited, as in deleteExpired.
+        if (count > 0) void clearOisHolds(request.callsign, ois);
         return count > 0;
     }
 
@@ -272,13 +285,32 @@ const syncRequest = async (request: ReleaseRequest, ois: OisRelease, departure: 
     return count > 0 && isNews;
 }
 
+/**
+ * Deletes requests some time after their release, and frees the slots of aircraft that are still on the ground. The TMU
+ * page does the same, but nobody may have it open.
+ */
+const deleteExpired = async (requests: ReleaseRequest[]) => {
+    const deleted: ReleaseRequest[] = [];
+    for (const request of requests) {
+        const {count} = await prisma.releaseRequest.deleteMany({
+            where: {id: request.id, released: true, releaseTime: request.releaseTime},
+        });
+        if (count > 0) deleted.push(request);
+    }
+    // Not awaited: the websocket server gives up on a slow sync, and then nobody hears about the changes it found.
+    void clearHoldsOf(deleted, {onlyOnGround: true}).catch((error) => {
+        console.error('Error freeing the OIS slots of expired releases:', error);
+    });
+}
+
 /** Brings the automatic releases in line with OIS. Returns whether a time changed. */
 export const syncOisReleases = async (): Promise<boolean> => {
     if (!isOisEnabled()) return false;
 
     const now = Date.now();
-    const requests = (await prisma.releaseRequest.findMany({where: {released: true, ...autoWhere}}))
-        .filter((request) => shouldKeepReleaseRequest(request, now));
+    const released = await prisma.releaseRequest.findMany({where: {released: true}});
+    const requests = released.filter((request) => getOis(request)?.auto && shouldKeepReleaseRequest(request, now));
+    await deleteExpired(released.filter((request) => !shouldKeepReleaseRequest(request, now)));
 
     const byDeparture = new Map<string, { request: ReleaseRequest, ois: OisRelease }[]>();
     for (const request of requests) {

@@ -12,15 +12,22 @@ export default function ReleaseAddRow({onAdded}: { onAdded: () => void }) {
     const formRef = useRef<HTMLFormElement>(null);
 
     const submit = async (formData: FormData) => {
-        const {request, errors} = await createReleaseRequest(formData.get('origin') as string, formData);
-        if (errors) {
-            toast.error(errors.map((error) => error.message).join('. '));
-            return;
-        }
+        try {
+            const {request, errors} = await createReleaseRequest(formData.get('origin') as string, formData);
+            if (errors) {
+                toast.error(errors.map((error) => error.message).join('. '));
+                return;
+            }
 
-        socket.emit('new-release-request', request.id);
-        onAdded();
-        formRef.current?.querySelector('input')?.focus();
+            socket.emit('new-release-request', request.id);
+            onAdded();
+            formRef.current?.querySelector('input')?.focus();
+        } catch (error) {
+            // An error in a form action would replace the whole page.
+            console.error('Error adding the release request:', error);
+            toast.error('The request may not have been added. Check the list and try again.');
+            onAdded();
+        }
     }
 
     const field = {variant: 'standard', color: 'warning', size: 'small', autoComplete: 'off',} as const;

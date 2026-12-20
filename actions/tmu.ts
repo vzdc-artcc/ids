@@ -110,6 +110,42 @@ export const createTmuNotices = async (notices: NoticeInput[]) => {
     return {};
 }
 
+/**
+ * Publishes a notice in place of these ones, all or nothing. It takes the position of the first one that still exists, or
+ * goes last if none does.
+ */
+export const replaceTmuNotices = async (ids: string[], notice: NoticeInput) => {
+    await requireSession();
+
+    const result = noticeZ.safeParse(notice);
+    if (!result.success) {
+        return {errors: result.error.issues};
+    }
+
+    const {facilityIds, original, ...data} = result.data;
+    const replaced = await prisma.$transaction(async (tx) => {
+        const current = await tx.tmuNotice.findFirst({where: {id: {in: ids}}, orderBy: {order: 'asc'}, select: {id: true}});
+        await tx.tmuNotice.deleteMany({where: {id: {in: ids.filter((id) => id !== current?.id)}}});
+
+        if (current) {
+            await tx.tmuNotice.update({
+                where: {id: current.id},
+                data: {...data, original: original ?? null, broadcastedFacilities: {set: toIds(facilityIds)}},
+            });
+        } else {
+            const {_max} = await tx.tmuNotice.aggregate({_max: {order: true}});
+            await tx.tmuNotice.create({
+                data: {...data, original, order: (_max.order ?? 0) + 1, broadcastedFacilities: {connect: toIds(facilityIds)}},
+            });
+        }
+        return !!current;
+    });
+
+    await log(replaced ? "UPDATE" : "CREATE", "TMU_NOTICE", `${replaced ? 'Updated' : 'Created'} TMU Notice ${data.message}`);
+
+    return {};
+}
+
 export const updateTmuNotice = async (id: string, notice: NoticeInput) => {
     await requireSession();
 

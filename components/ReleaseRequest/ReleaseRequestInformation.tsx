@@ -106,17 +106,29 @@ export default function ReleaseRequestInformation({facility, cid, initialRequest
     const submitNewStatus = async (formData: FormData) => {
         if (!updateReleaseRequest) return;
 
-        const updated = await notifyNewReleaseStatus(updateReleaseRequest.id, formData.get('status') as string, formData.get('freeText') as string);
-        socket.emit('refresh-release-status', updated);
-        setUpdateReleaseRequest(undefined);
-        toast.success("New status notified.");
+        try {
+            const updated = await notifyNewReleaseStatus(updateReleaseRequest.id, formData.get('status') as string, formData.get('freeText') as string);
+            socket.emit('refresh-release-status', updated);
+            setUpdateReleaseRequest(undefined);
+            toast.success("New status notified.");
+        } catch (error) {
+            // An error in a form action would replace the whole page.
+            console.error('Error saving the status:', error);
+            toast.error('The status was not saved. The request may have been deleted.');
+            refresh();
+        }
     }
 
     const submitNewTime = async (formData: FormData) => {
         if (!updateReleaseRequest) return;
 
         const result = await requestNewReleaseTime(updateReleaseRequest.id, formData.get('status') as string,
-            formData.get('freeText') as string, formData.get('readyAt') as string || '');
+            formData.get('freeText') as string, formData.get('readyAt') as string || '').catch((error) => {
+            console.error('Error requesting a new time:', error);
+            return {error: 'NO ANSWER. CHECK THE RELEASE TIME IN THE LIST.'};
+        });
+        // Not only for the others: without a connection, this page would not hear of it either.
+        refresh();
         // The status changed either way.
         socket.emit('refresh-release');
         if ('error' in result) {

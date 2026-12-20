@@ -18,8 +18,17 @@ export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
     const [peekKey, setPeekKey] = useState(0);
 
     const handleSubmit = async (formData: FormData) => {
-        const { request, errors }  = await createReleaseRequest(formData.get('origin') as string || facilityId, formData);
+        // An error in a form action would replace the whole page.
+        const result = await createReleaseRequest(formData.get('origin') as string || facilityId, formData).catch((error) => {
+            console.error('Error requesting the release:', error);
+            return null;
+        });
+        if (!result) {
+            toast.error('The release may not have been requested. Check the list and try again.');
+            return;
+        }
 
+        const { request, errors } = result;
         if (errors) {
             toast.error(errors.map(e => e.message).join('\n'));
             return;

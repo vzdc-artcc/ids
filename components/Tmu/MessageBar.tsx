@@ -2,7 +2,7 @@
 import React, {useState} from 'react';
 import {Autocomplete, Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typography} from "@mui/material";
 import {toast} from "react-toastify";
-import {createTmuNotices, deleteTmuNotices, updateTmuNotice} from "@/actions/tmu";
+import {deleteTmuNotices, replaceTmuNotices} from "@/actions/tmu";
 import FacilityPicker from "@/components/Tmu/FacilityPicker";
 import NoticeText from "@/components/Tmu/NoticeText";
 import {useNow} from "@/hooks/useNow";
@@ -32,6 +32,7 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
     const [template, setTemplate] = useState<TmuTemplate>();
     const [values, setValues] = useState<Record<string, string>>({});
     const [isNotice, setIsNotice] = useState(false);
+    const [isSending, setIsSending] = useState(false);
     // Templates address everyone if nobody is selected. That must not stay for the next message.
     const [isAllSuggested, setIsAllSuggested] = useState(false);
 
@@ -41,6 +42,11 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
     const filled = template && fillTemplate(template, values, now ?? 0);
     const {subject, notice: noticeAction} = template ? {subject: filled?.subject, notice: template.notice} : edited ?? {};
     const affectedNotices = noticeAction === 'remove' || isNotice ? findNoticesAbout(subject, notices) : [];
+
+    // Facilities that have the old notice keep getting it: the message may only go to some of them, but it is still in force.
+    const recipientFacilityIds = recipients.filter((id) => facilityIds.includes(id));
+    const noticeFacilityIds = [...new Set([...recipientFacilityIds, ...getFacilityIds(affectedNotices)])];
+    const otherFacilityIds = noticeFacilityIds.filter((id) => !recipientFacilityIds.includes(id));
 
     const isEveryone = facilityIds.every((id) => recipients.includes(id));
 
@@ -75,21 +81,19 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
         setTemplate(undefined);
     }
 
-    const saveNotice = (text: string, expiresAt: Date | null, noticeFacilityIds: string[]) => {
-        const notice = {message: text, expiresAt, facilityIds: noticeFacilityIds};
-        const [current, ...outdated] = affectedNotices;
-
-        return saveNotices(async () => {
-            if (outdated.length > 0) await deleteTmuNotices(outdated.map(({id}) => id));
-            return current ? updateTmuNotice(current.id, notice) : createTmuNotices([notice]);
-        }, [...noticeFacilityIds, ...getFacilityIds(affectedNotices)]);
+    /** Posts, replaces, or removes the notice that belongs to the message. Returns false if that failed. */
+    const saveNotice = async (text: string, expiresAt: Date | null) => {
+        const ids = affectedNotices.map(({id}) => id);
+        if (isNotice) {
+            return saveNotices(() => replaceTmuNotices(ids, {message: text, expiresAt, facilityIds: noticeFacilityIds}), noticeFacilityIds);
+        }
+        return ids.length === 0 || saveNotices(() => deleteTmuNotices(ids), getFacilityIds(affectedNotices));
     }
 
     const send = async (e: React.FormEvent) => {
         e.preventDefault();
         const result = template && fillTemplate(template, values);
         const text = (result?.text ?? message).trim();
-        const noticeFacilityIds = recipients.filter((id) => facilityIds.includes(id));
 
         if (!text) return;
         if (result?.problem) {
@@ -110,18 +114,25 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
             return;
         }
 
+        // First the notice: if it can't be saved, nothing goes out and the text stays for another try.
+        setIsSending(true);
+        const expiresAt = result ? result.expiresAt : parseEndTime(parseNotice(text).endTime) ?? null;
+        const isSaved = await saveNotice(text, expiresAt);
+        setIsSending(false);
+        if (!isSaved) return;
+
+        if (!socket.connected) {
+            // The notice is done, so another try only sends the message.
+            setIsNotice(false);
+            toast.error('The message was not sent: there is no realtime connection.');
+            return;
+        }
+
         for (const recipient of isEveryone ? ['*'] : recipients) {
             socket.emit(`msg-${recipient}`, text);
         }
         toast.success(`Sent to ${isEveryone ? 'all' : recipients.join(', ')}.`);
         reset();
-
-        if (isNotice) {
-            const expiresAt = result ? result.expiresAt : parseEndTime(parseNotice(text).endTime) ?? null;
-            await saveNotice(text, expiresAt, noticeFacilityIds);
-        } else if (affectedNotices.length > 0) {
-            await saveNotices(() => deleteTmuNotices(affectedNotices.map(({id}) => id)), getFacilityIds(affectedNotices));
-        }
     }
 
     return (
@@ -175,6 +186,9 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
                     {noticeAction === 'remove' ? 'Removes' : 'Replaces'} the notice: {noticeMessage}
                 </Typography>
             ))}
+            {isNotice && otherFacilityIds.length > 0 && <Typography fontSize={12} color="darkgray">
+                The new notice also stays at: {otherFacilityIds.join(', ')}
+            </Typography>}
             <Stack direction="row" spacing={1} alignItems="center" sx={{mt: 0.5,}}>
                 <Box sx={{flex: 1,}}>
                     {noticeAction !== 'remove' &&
@@ -184,7 +198,7 @@ export default function MessageBar({facilityIds, recipients, onRecipientsChange,
                 </Box>
                 {template && <Button size="small" color="inherit" onClick={editText}>Edit text</Button>}
                 {(template || edited) && <Button size="small" color="inherit" onClick={reset}>Cancel</Button>}
-                <Button type="submit" variant="contained" size="small">Send</Button>
+                <Button type="submit" variant="contained" size="small" loading={isSending}>Send</Button>
             </Stack>
         </Box>
     );

@@ -7,7 +7,7 @@ import EndTimeInput from "@/components/Tmu/EndTimeInput";
 import FacilityPicker from "@/components/Tmu/FacilityPicker";
 import type {SaveNotices} from "@/hooks/useTmuNotices";
 import {formatZuluDate} from "@/lib/date";
-import {parseEndTime} from "@/lib/ntml";
+import {isNoticeExpired, parseEndTime} from "@/lib/ntml";
 import type {TmuNoticeWithFacilities} from "@/types";
 
 export default function NoticeEditor({notice, allIds, now, saveNotices, onClose}: {
@@ -26,8 +26,10 @@ export default function NoticeEditor({notice, allIds, now, saveNotices, onClose}
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // The text has no date, so keep the date of an end time that was not changed.
-        const expiresAt = endTime === currentEndTime ? notice.expiresAt : parseEndTime(endTime);
+        // The text has no date, so keep the date of an end time that was not changed. Once it is over, the same time means
+        // the next one, as the label shows.
+        const isCurrent = endTime === currentEndTime && !isNoticeExpired(notice, Date.now());
+        const expiresAt = isCurrent ? notice.expiresAt : parseEndTime(endTime);
         if (expiresAt === undefined) {
             toast.error(`"${endTime}" is not a time.`);
             return;

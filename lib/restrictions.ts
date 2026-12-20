@@ -144,7 +144,8 @@ const parseDestination = (text: string): Destination => {
     return result;
 }
 
-const parseRoutings = (text: string): Routing[] => {
+/** `facilities` tells a facility in brackets, "[ZTL] LORAA", from a fix that not every route has, "OTT [JAYBO] SIE". */
+const parseRoutings = (text: string, facilities: string[]): Routing[] => {
     // "(ANY)", "(DIRECT)", "(ANY EXCEPT VIA GSO)"
     const special = clean(text).match(/^\((.*)\)$/);
     if (special) return [{tokens: [], traffic: [], except: special[1].match(/^ANY EXCEPT VIA (\S+)$/)?.[1]}];
@@ -169,8 +170,10 @@ const parseRoutings = (text: string): Routing[] => {
                 conditions.push(note);
             } else if (note.includes('/')) {
                 addEither(note.split('/'));
-            } else {
+            } else if (facilities.includes(note)) {
                 traffic.push(note);
+            } else {
+                alternatives = alternatives.flatMap((alternative) => [alternative, [...alternative, note]]);
             }
         }
 
@@ -194,10 +197,11 @@ const parseRestrictionAircraft = (text: string) => {
 
 export const indexSop = (data: SopData): SopIndex => {
     // The SOP has a few lines where a sector receives from itself.
+    const facilities = [...Object.keys(data.facilities), 'PCT'];
     const restrictions = data.rows.filter(({from, to}) => from !== to).map((row): Restriction => ({
         ...row,
         destination: parseDestination(row.for),
-        routings: parseRoutings(row.routing),
+        routings: parseRoutings(row.routing, facilities),
         aircraft: parseRestrictionAircraft(row.restriction),
     }));
 
@@ -445,7 +449,7 @@ export const compareRoutes = (routes: string[]) => {
 
 /** If a filed route has this published route in it, like "DORRN CAVLR#" in "GVE DORRN CAVLR4". */
 export const matchesPublishedRoute = (published: string, {flown}: FiledRoute, loose: boolean) =>
-    parseRoutings(published).some((routing) => scoreRouting(routing, flown, loose) > 0);
+    parseRoutings(published, []).some((routing) => scoreRouting(routing, flown, loose) > 0);
 
 export const findHandoffPath = (sop: SopIndex, input: FlightOptions): HandoffPath => {
     const origin = clean(input.origin);

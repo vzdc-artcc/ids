@@ -221,7 +221,8 @@ export const requestNewReleaseTime = async (id: string, status: string, freeText
         if (!parsed?.time || parsed.mode !== 'window') {
             return {error: `"${readyInput}" IS NOT A TIME. USE 2330 OR +10.`};
         }
-        readyAt = new Date(Math.max(parsed.time.getTime(), roundUpToMinute(now).getTime()));
+        // Whole minutes, because OIS takes no seconds: 1210 for 12:10:20 would give a slot before the aircraft is ready.
+        readyAt = roundUpToMinute(Math.max(parsed.time.getTime(), now));
     }
 
     const request = await prisma.releaseRequest.update({

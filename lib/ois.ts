@@ -9,6 +9,12 @@ const CALL_TIMEOUT = 5 * 1000;
 const TAXI_CACHE_MS = 5 * MINUTE;
 const DEFAULT_TAXI_MINUTES = 10;
 const HEALTH_CHECK_INTERVAL = 30 * 1000;
+/** Undoing a failed attempt has its own budget, because the attempt often failed by using up its own. */
+const UNDO_BUDGET = 8 * 1000;
+/** How long after a timeout OIS may still lock the slot it was asked for. */
+const LATE_ANSWER_MS = 2 * 1000;
+/** A release is valid until this long after its time. */
+const WINDOW_END = 2 * MINUTE;
 
 const getConfig = () => {
     const url = process.env.OIS_API_URL;
@@ -177,6 +183,9 @@ const ISSUE_ONLY = {'If-None-Match': '*'};
 const isHeldElsewhere = ({status, code}: OisError) =>
     status === 409 && (code === 'held_by_person' || code === 'held_by_other_machine');
 
+/** OIS may have made the change although IDS got no usable answer. */
+const isUnsure = ({status, code}: OisError) => code === 'timeout' || code === 'bad_response' || code === 'no_release' || status >= 500;
+
 const asOisError = (error: unknown) => {
     if (error instanceof OisError) return error;
     throw error;
@@ -244,14 +253,49 @@ export const getReadyTime = async (departure: string, aircraftState: string, now
     return roundUpToMinute(now + share(average) * MINUTE);
 }
 
-type IssuedHold = OisHold & {
-    time: Date,
-    /** Issued by this attempt, so a failure later in it must clear it again. */
+const toMinute = (date: Date) => Math.floor(date.getTime() / MINUTE);
+
+type IssuedHold = OisHold & { time: Date };
+
+/** What an attempt changed in OIS, so that a failure later in it can undo it. */
+type Change = {
+    hold: OisHold,
+    /** Issued by this attempt. Otherwise, it moved a slot that IDS held already. */
     created: boolean,
+    /** The time of a moved slot before the attempt. */
+    before?: Date | null,
+    /** OIS did not answer, so the change may or may not have been made. */
+    unsure: boolean,
 };
 
+type Changes = Map<string, Change>;
+
+const noteChange = (changes: Changes, change: Change) => {
+    const key = `${change.hold.kind}:${change.hold.fcaId ?? ''}`;
+    const first = changes.get(key);
+    // An attempt can move a slot more than once. What counts is how it was before all of it.
+    changes.set(key, first ? {...change, created: first.created, before: first.before} : change);
+}
+
+/** Sends one change to OIS and notes it, also when it is unsure whether OIS made it. */
+const makeChange = async (
+    changes: Changes,
+    hold: OisHold,
+    before: { created: boolean, before?: Date | null },
+    send: () => Promise<IssuedHold>,
+): Promise<IssuedHold> => {
+    try {
+        const issued = await send();
+        noteChange(changes, {hold: issued, ...before, unsure: false});
+        return issued;
+    } catch (error) {
+        if (isUnsure(asOisError(error))) noteChange(changes, {hold, ...before, unsure: true});
+        throw error;
+    }
+}
+
 /** Issues a release across an FCA, from `ready` on. Moves the one IDS already holds. */
-const issueFca = async (fcaId: string, callsign: string, ready: Date, deadline: number): Promise<IssuedHold> => {
+const issueFca = async (fcaId: string, callsign: string, ready: Date, deadline: number, changes: Changes): Promise<IssuedHold> => {
     const path = `/flow/fcas/${segment(fcaId)}/release/${segment(callsign)}`;
 
     const post = async (headers: Record<string, string>) => {
@@ -265,15 +309,19 @@ const issueFca = async (fcaId: string, callsign: string, ready: Date, deadline: 
         }
     }
 
-    const toHold = (mine: boolean, created: boolean, flight?: { edct?: Date | null, release_version?: number | null }): IssuedHold => {
+    const toHold = (mine: boolean, flight?: { edct?: Date | null, release_version?: number | null }): IssuedHold => {
         if (!flight?.edct) throw new OisError(0, 'no_release');
-        return {kind: 'fca', fcaId, mine, created, time: flight.edct, ...(mine && flight.release_version ? {version: flight.release_version} : {})};
+        return {kind: 'fca', fcaId, mine, time: flight.edct, ...(mine && flight.release_version ? {version: flight.release_version} : {})};
     }
 
-    const heldElsewhere = async () => toHold(false, false, await getFcaFlight(fcaId, callsign, deadline));
+    const heldElsewhere = async () => toHold(false, await getFcaFlight(fcaId, callsign, deadline));
+
+    const issue = (headers: Record<string, string>, before: { created: boolean, before?: Date | null }) =>
+        makeChange(changes, {kind: 'fca', fcaId, mine: true}, before, async () =>
+            toHold(true, (await post(headers)).find((flight) => flight.callsign === callsign)));
 
     try {
-        return toHold(true, true, (await post(ISSUE_ONLY)).find((flight) => flight.callsign === callsign));
+        return await issue(ISSUE_ONLY, {created: true});
     } catch (error) {
         const oisError = asOisError(error);
         if (isHeldElsewhere(oisError)) return heldElsewhere();
@@ -281,10 +329,11 @@ const issueFca = async (fcaId: string, callsign: string, ready: Date, deadline: 
     }
 
     // The flight holds a release already: from an earlier attempt, or the controller wants a new time.
-    const version = (await getFcaFlight(fcaId, callsign, deadline))?.release_version;
+    const current = await getFcaFlight(fcaId, callsign, deadline);
+    const version = current?.release_version;
     if (version === null || version === undefined) throw new OisError(0, 'no_version');
     try {
-        return toHold(true, false, (await post(ifMatch(version))).find((flight) => flight.callsign === callsign));
+        return await issue(ifMatch(version), {created: false, before: current?.edct});
     } catch (error) {
         if (isHeldElsewhere(asOisError(error))) return heldElsewhere();
         throw error;
@@ -295,48 +344,55 @@ const issueFca = async (fcaId: string, callsign: string, ready: Date, deadline: 
  * Issues a CFR into a metered airport. Without `wheelsUp` OIS gives its metered slot; with it, OIS locks exactly that
  * time, so IDS only passes one to move the CFR later.
  */
-const issueCfr = async (callsign: string, plan: OisFlightPlan, wheelsUp: Date | undefined, deadline: number): Promise<IssuedHold> => {
-    const post = (headers: Record<string, string>) => call('POST', '/tmu/cfr', {
-        body: {callsign, airport: plan.arrival, ...(wheelsUp ? {ready_time: wheelsUp.toISOString()} : {})},
-        headers,
-        schema: issuedCfrZ,
-        deadline,
-    });
+const issueCfr = async (callsign: string, plan: OisFlightPlan, wheelsUp: Date | undefined, deadline: number, changes: Changes): Promise<IssuedHold> => {
+    const issue = (headers: Record<string, string>, before: { created: boolean, before?: Date | null }) =>
+        makeChange(changes, {kind: 'cfr', mine: true}, before, async () => {
+            const {wheels_up} = await call('POST', '/tmu/cfr', {
+                body: {callsign, airport: plan.arrival, ...(wheelsUp ? {ready_time: wheelsUp.toISOString()} : {})},
+                headers,
+                schema: issuedCfrZ,
+                deadline,
+            });
+            return {kind: 'cfr', mine: true, time: wheels_up};
+        });
 
     const heldElsewhere = async (): Promise<IssuedHold> => {
         const cfr = (await getDeparture(plan.departure, callsign, deadline))?.cfr;
         if (!cfr) throw new OisError(0, 'no_release');
-        return {kind: 'cfr', mine: false, created: false, time: cfr};
+        return {kind: 'cfr', mine: false, time: cfr};
     }
 
     try {
-        return {kind: 'cfr', mine: true, created: true, time: (await post(ISSUE_ONLY)).wheels_up};
+        return await issue(ISSUE_ONLY, {created: true});
     } catch (error) {
         const oisError = asOisError(error);
         if (isHeldElsewhere(oisError)) return heldElsewhere();
         if (oisError.status !== 412) throw error;
     }
 
-    const version = (await getDeparture(plan.departure, callsign, deadline))?.cfr_version;
+    const current = await getDeparture(plan.departure, callsign, deadline);
+    const version = current?.cfr_version;
     if (version === null || version === undefined) throw new OisError(0, 'no_version');
     try {
-        return {kind: 'cfr', mine: true, created: false, time: (await post(ifMatch(version))).wheels_up};
+        return await issue(ifMatch(version), {created: false, before: current?.cfr});
     } catch (error) {
         if (isHeldElsewhere(asOisError(error))) return heldElsewhere();
         throw error;
     }
 }
 
-const clearHold = async (hold: OisHold, callsign: string, departure: string, deadline: number) => {
+/** Returns false if OIS has no such slot. */
+const clearHold = async (hold: OisHold, callsign: string, departure: string, deadline: number): Promise<boolean> => {
     if (hold.kind === 'fca' && hold.fcaId) {
         const version = (await getFcaFlight(hold.fcaId, callsign, deadline))?.release_version ?? hold.version;
-        if (version === undefined) return;
+        if (version === undefined) return false;
         await call('DELETE', `/flow/fcas/${segment(hold.fcaId)}/release/${segment(callsign)}`, {headers: ifMatch(version), deadline});
     } else if (hold.kind === 'cfr') {
         const version = (await getDeparture(departure, callsign, deadline))?.cfr_version;
-        if (version === null || version === undefined) return;
+        if (version === null || version === undefined) return false;
         await call('DELETE', `/tmu/cfr/${segment(callsign)}`, {headers: ifMatch(version), deadline});
     }
+    return true;
 }
 
 /** Frees the slots that IDS holds, so they don't hold up the flights behind. Failures are only logged. */
@@ -348,22 +404,66 @@ export const clearOisHolds = async (callsign: string, ois: Pick<OisRelease, 'dep
         })));
 }
 
+const sameHold = (a: OisHold, b: OisHold) => a.kind === b.kind && a.fcaId === b.fcaId;
+
+/**
+ * Undoes what a failed attempt changed: clears the slots it issued, and moves the others back to where they were.
+ * Returns false if a moved slot is not at its old time again, so a release at that time no longer matches OIS.
+ */
+const undoChanges = async (changes: Changes, callsign: string, plan: OisFlightPlan, previous?: OisRelease | null): Promise<boolean> => {
+    const deadline = Date.now() + UNDO_BUDGET;
+
+    // OIS refuses to issue a slot that the flight holds already. So without an answer, that slot is still as it was.
+    const made = [...changes.values()].filter(({hold, created, unsure}) =>
+        !(created && unsure && previous?.holds.some((held) => sameHold(held, hold))));
+
+    const results = await Promise.all(made.map(async ({hold, created, before, unsure}) => {
+        try {
+            if (created) {
+                const isCleared = await clearHold(hold, callsign, plan.departure, deadline);
+                // OIS may only be about to lock the slot, so look once more.
+                if (!isCleared && unsure) {
+                    await new Promise((resolve) => setTimeout(resolve, LATE_ANSWER_MS));
+                    await clearHold(hold, callsign, plan.departure, deadline);
+                }
+                return true;
+            }
+            // OIS gives no slots in the past.
+            if (!before || before.getTime() < Date.now()) return false;
+            const {time} = hold.kind === 'fca' && hold.fcaId
+                ? await issueFca(hold.fcaId, callsign, before, deadline, new Map())
+                : await issueCfr(callsign, plan, before, deadline, new Map());
+            return toMinute(time) === toMinute(before);
+        } catch (error) {
+            console.error(`Could not undo the OIS release of ${callsign}:`, error);
+            return created;
+        }
+    }));
+    return results.every(Boolean);
+}
+
 const latest = (dates: (Date | null | undefined)[]) =>
     new Date(Math.max(...dates.flatMap((date) => date ? [date.getTime()] : [])));
 
 export type OisOutcome =
     | { released: true, time: Date | null, ois: OisRelease }
-    | { released: false, reason: 'not_found' | 'ground_stop' | 'awaiting_edct' | 'failed', ois: OisRelease | null };
-
-const sameHold = (a: OisHold, b: OisHold) => a.kind === b.kind && a.fcaId === b.fcaId;
+    | {
+    released: false,
+    reason: 'not_found' | 'ground_stop' | 'awaiting_edct' | 'slot_too_early' | 'failed',
+    ois: OisRelease | null,
+    /** A time the flight had before is of no use any more: the aircraft can't make it, or OIS has another one. */
+    timeLost?: boolean,
+};
 
 /**
  * Gets the release time of a flight from OIS, and locks it there.
  * - A flight that nothing meters is released at any time (`time: null`), and nothing is written to OIS.
  * - A metered flight gets the latest of its slots, and every slot that IDS holds is moved to that time.
- * - It is all or nothing: when one slot can't be issued, the ones this attempt issued are cleared again.
+ * - It is all or nothing: when one slot can't be issued, the ones this attempt issued are cleared again, and the ones it
+ *   moved go back.
+ * - IDS can't move an EDCT or the slot of a person. If the aircraft can't make such a slot, it is up to the TMU.
  *
- * `previous` is what IDS held for the flight before, when the controller asks for a new time.
+ * `previous` is what the request had from OIS before, when the controller asks for a new time.
  */
 export const issueOisRelease = async ({callsign, aircraftState, readyAt, deadline, previous}: {
     callsign: string,
@@ -393,37 +493,46 @@ export const issueOisRelease = async ({callsign, aircraftState, readyAt, deadlin
     const metered = !!edct || !!flight.rate_program || flight.fcas.length > 0;
 
     const holds: IssuedHold[] = [];
+    const changes: Changes = new Map();
     try {
         if (metered) {
             const ready = readyAt ?? await getReadyTime(flight.dep, aircraftState, Date.now(), deadline);
 
             for (const {fca_id} of flight.fcas) {
-                holds.push(await issueFca(fca_id, callsign, ready, deadline));
+                holds.push(await issueFca(fca_id, callsign, ready, deadline, changes));
             }
             // After the FCAs, because OIS starts the search for a CFR at the releases the flight holds.
             if (flight.rate_program) {
-                holds.push(await issueCfr(callsign, plan, undefined, deadline));
+                holds.push(await issueCfr(callsign, plan, undefined, deadline, changes));
             }
 
             // The pilot gets one time, so the slots IDS holds move to the latest one, and none is before the aircraft
             // can be ready. Moving an FCA release can make it later still, hence the rounds.
             for (let round = 0; round < 3; round++) {
                 const target = latest([ready, edct, ...holds.map(({time}) => time)]);
-                const behind = holds.filter((hold) => hold.mine && hold.time < target);
+                // By the minute, because OIS takes no seconds for an FCA: a slot in the same minute can't get closer.
+                const behind = holds.filter((hold) => hold.mine && toMinute(hold.time) < toMinute(target));
                 if (behind.length === 0) break;
 
                 for (const hold of behind) {
-                    const moved = hold.kind === 'fca' && hold.fcaId
-                        ? await issueFca(hold.fcaId, callsign, target, deadline)
-                        : await issueCfr(callsign, plan, target, deadline);
-                    holds[holds.indexOf(hold)] = {...moved, created: hold.created || moved.created};
+                    holds[holds.indexOf(hold)] = hold.kind === 'fca' && hold.fcaId
+                        ? await issueFca(hold.fcaId, callsign, target, deadline, changes)
+                        : await issueCfr(callsign, plan, target, deadline, changes);
                 }
             }
         }
     } catch (error) {
         console.error(`No automatic release for ${callsign}:`, error);
-        await clearOisHolds(callsign, {departure: plan.departure, holds: holds.filter(({created}) => created)});
-        return {released: false, reason: 'failed', ois: {...plan, auto: false, holds: []}};
+        const isUndone = await undoChanges(changes, callsign, plan, previous);
+        return {released: false, reason: 'failed', ois: {...plan, auto: false, holds: []}, timeLost: !isUndone};
+    }
+
+    const time = metered ? latest([edct, ...holds.map(({time}) => time)]) : null;
+    // Only a ready time from the controller counts here. The one from the aircraft's state is an estimate, and must not
+    // take a slot away that the pilot may still make.
+    if (time && time.getTime() + WINDOW_END < Math.max(readyAt?.getTime() ?? 0, Date.now())) {
+        await undoChanges(changes, callsign, plan, previous);
+        return {released: false, reason: 'slot_too_early', ois: {...plan, auto: false, holds: []}, timeLost: true};
     }
 
     const newHolds: OisHold[] = [
@@ -441,7 +550,7 @@ export const issueOisRelease = async ({callsign, aircraftState, readyAt, deadlin
     const byPerson = holds.some(({mine}) => !mine);
     return {
         released: true,
-        time: metered ? latest([edct, ...holds.map(({time}) => time)]) : null,
+        time,
         ois: {...plan, auto: true, holds: newHolds, source: byPerson ? 'ois' : 'auto'},
     };
 }

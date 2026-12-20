@@ -1,5 +1,5 @@
 'use client';
-import React, {useState, useTransition} from 'react';
+import React, {useRef, useState, useTransition} from 'react';
 import {Box, Button, IconButton, InputAdornment, InputBase, NativeSelect, Stack, TextField, Typography} from "@mui/material";
 import {Close, Search} from "@mui/icons-material";
 import {toast} from "react-toastify";
@@ -17,20 +17,25 @@ export default function ReleasePeekField({facility, compact = false}: { facility
     const [callsign, setCallsign] = useState('');
     const [peek, setPeek] = useState<ReleasePeek>();
     const [pending, startTransition] = useTransition();
+    // Changes with the field and with every search, so that an answer which comes too late is not shown.
+    const latestSearch = useRef(0);
 
     const search = () => {
         if (!callsign.trim()) return;
+        const id = ++latestSearch.current;
         startTransition(async () => {
             try {
-                setPeek(await peekRelease(callsign));
+                const result = await peekRelease(callsign);
+                if (id === latestSearch.current) setPeek(result);
             } catch {
-                toast.error('Could not look up the release.');
+                if (id === latestSearch.current) toast.error('Could not look up the release.');
             }
         });
     }
 
     // After a request, the peek would only go stale: the request's own line shows the time.
     const clear = () => {
+        latestSearch.current++;
         setCallsign('');
         setPeek(undefined);
     }
@@ -38,6 +43,7 @@ export default function ReleasePeekField({facility, compact = false}: { facility
     const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setCallsign(e.target.value.toUpperCase());
         // A result stays only with the callsign it is for.
+        latestSearch.current++;
         setPeek(undefined);
     }
     const onKeyDown = (e: React.KeyboardEvent) => {
