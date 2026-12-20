@@ -2,7 +2,6 @@
 import React from 'react';
 import {Stack, Typography} from "@mui/material";
 import {useMetar} from "@/components/Providers/MetarProvider";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import ViewerButton from "@/components/Viewer/ViewerButton";
 import {useNow} from "@/hooks/useNow";
 import {useViewer} from "@/hooks/useViewer";
@@ -16,8 +15,7 @@ export default function RadarAirportSummary({icao, sopFacility}: {
 }) {
 
     const {hrefToLoad} = useViewer();
-    const trainingMode = useTrainingMode();
-    const metar = useMetar(icao, !trainingMode);
+    const metar = useMetar(icao);
     const now = useNow(60 * 1000);
 
     const category = getFlightCategory(metar || '');
@@ -36,9 +34,9 @@ export default function RadarAirportSummary({icao, sopFacility}: {
                 <Typography key={flag} component="span" variant="body2" fontWeight="bold"
                             sx={{px: 0.5, backgroundColor: '#ffa726', color: 'black',}}>{flag}</Typography>
             ))}
-            {!trainingMode && <Typography component="span" fontSize={13} color={metar ? undefined : 'gray'}>
+            <Typography component="span" fontSize={13} color={metar ? undefined : 'gray'}>
                 {metar || (metar === undefined && icao.length === 4 ? 'Loading METAR...' : `No METAR for ${icao}.`)}
-            </Typography>}
+            </Typography>
         </Stack>
     );
 }

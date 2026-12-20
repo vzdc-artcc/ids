@@ -19,8 +19,7 @@ const WINDOW_END = 2 * MINUTE;
 const getConfig = () => {
     const url = process.env.OIS_API_URL;
     const token = process.env.OIS_API_TOKEN;
-    // A training IDS must never issue releases that real pilots see.
-    if (!url || !token || process.env.TRAINING_MODE === 'true') return null;
+    if (!url || !token) return null;
     return {url: url.replace(/\/+$/, ''), token};
 }
 

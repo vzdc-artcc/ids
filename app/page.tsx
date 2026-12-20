@@ -3,8 +3,6 @@ import prisma from "@/lib/prisma";
 import Link from "next/link";
 import {getSession} from "@/lib/session";
 
-const TRAINING_MODE = process.env.TRAINING_MODE === 'true';
-
 export default async function Home() {
 
     const session = await getSession();
@@ -63,12 +61,6 @@ export default async function Home() {
                             <ListItemText primary="CONFLICT PROBING"/>
                         </ListItemButton>
                     </Link>
-                    {TRAINING_MODE && <Link href={`/training/atis`}
-                                            style={{color: 'hotpink', textDecoration: 'none',}}>
-                        <ListItemButton>
-                            <ListItemText primary="TRAINER ATIS"/>
-                        </ListItemButton>
-                    </Link>}
                     {sections.map(({title, href, facilities}) => (
                         <li key={title}>
                             <ul>

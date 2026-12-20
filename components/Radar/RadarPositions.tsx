@@ -2,7 +2,6 @@
 import React from 'react';
 import {Box, Stack, Typography} from "@mui/material";
 import {useVnasFeed} from "@/components/Providers/RealtimeProvider";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import {useRadarPositionMessages} from "@/hooks/useRadarPositionMessages";
 import {
     findPositions,
@@ -27,14 +26,12 @@ const shorten = (name: string) => name.replace(/ Radar$/, '');
 export default function RadarPositions({areas}: { areas: RadarArea[] }) {
 
     const feed = useVnasFeed();
-    const trainingMode = useTrainingMode();
     const facilityIds = areas.map(({id}) => getVnasFacilityId(id));
     const allPositions = findPositions(feed, (position) =>
         isRadarPosition(position) && facilityIds.includes(position.facilityId));
 
     useRadarPositionMessages(feed && allPositions);
 
-    if (trainingMode) return <Typography color="gray">DISABLED FOR TRAINING</Typography>;
     if (!feed) return <Typography color="red">NO VNAS DATA</Typography>;
 
     const groups = groupByArea(allPositions, areas);

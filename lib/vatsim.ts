@@ -32,8 +32,8 @@ const getFeedAtis = (feed: VatsimFeed, icao: string): AtisSet => {
 
 /**
  * Combines the VATSIM data feed with what vATIS pushed to us. Pushed data is more detailed and arrives sooner, so it
- * wins while it is fresh, but an airport that has no ATIS in a newer feed is offline. Without a feed (training mode),
- * only pushed data counts.
+ * wins while it is fresh, but an airport that has no ATIS in a newer feed is offline. Before the first feed
+ * arrives, only pushed data counts.
  */
 export const resolveAtis = (icao: string, feed: VatsimFeed | undefined, pushed: Partial<Record<AtisType, PushedAtis>>): AtisSet => {
     const feedAtis = feed ? getFeedAtis(feed, icao) : {};

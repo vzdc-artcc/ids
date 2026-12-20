@@ -4,7 +4,6 @@ import {IconButton, InputAdornment, TextField} from "@mui/material";
 import {Search} from "@mui/icons-material";
 import {toast} from "react-toastify";
 import {getAircraftType} from "@/actions/aircraft";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import {fetchFlightPlan, getSopAircraft, parseFiledAltitude} from "@/lib/flightPlan";
 import type {SopAircraft} from "@/types";
 
@@ -21,7 +20,6 @@ export default function FlightPlanSearch({onResult}: {
     onResult: (flight?: FiledFlight) => void,
 }) {
 
-    const trainingMode = useTrainingMode();
     const [callsign, setCallsign] = useState('');
     // What was filed, or that there is nothing. Only for the callsign that is in the field.
     const [result, setResult] = useState<{ text: string, failed?: boolean }>();
@@ -70,14 +68,13 @@ export default function FlightPlanSearch({onResult}: {
             placeholder="Ex. DAL123"
             autoComplete="off"
             value={callsign}
-            disabled={trainingMode}
             error={result?.failed}
-            helperText={trainingMode ? 'DISABLED FOR TRAINING' : result?.text ?? 'Fills in the filed destination and route.'}
+            helperText={result?.text ?? 'Fills in the filed destination and route.'}
             slotProps={{
                 input: {
                     readOnly: pending,
                     endAdornment: <InputAdornment position="end">
-                        <IconButton size="small" onClick={search} loading={pending} disabled={trainingMode}
+                        <IconButton size="small" onClick={search} loading={pending}
                                     aria-label="Find the flight plan"><Search/></IconButton>
                     </InputAdornment>,
                 },

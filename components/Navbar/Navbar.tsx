@@ -13,7 +13,6 @@ import {StatusLine, StatusSection} from "@/components/Navbar/StatusSection";
 import Clock from "@/components/Navbar/Clock";
 
 const {DEV_MODE} = process.env;
-const TRAINING_MODE = process.env['TRAINING_MODE'] === 'true';
 
 export default async function Navbar() {
 
@@ -25,14 +24,14 @@ export default async function Navbar() {
             <Toolbar>
                 {session ? <Clock/> : <Logo/>}
                 <Stack direction="row" divider={<Divider orientation="vertical" flexItem/>}
-                       sx={{ml: 4, py: 0.5, border: 1, borderColor: TRAINING_MODE ? 'hotpink' : 'divider',}}>
+                       sx={{ml: 4, py: 0.5, border: 1, borderColor: 'divider',}}>
                     <StatusSection>
                         <StatusLine color="cyan">{session?.user.fullName || 'NO SESSION'}</StatusLine>
                         {DEV_MODE === 'true'
                             ? <StatusLine color="limegreen">DEV BUILD</StatusLine>
                             : <StatusLine color="text.secondary">IDS & ERIDS v{config.version}</StatusLine>}
                     </StatusSection>
-                    {session && !TRAINING_MODE && <StatusSection>
+                    {session && <StatusSection>
                         <NavPosition cid={session.user.cid}/>
                     </StatusSection>}
                     <StatusSection>
@@ -42,9 +41,6 @@ export default async function Navbar() {
                         <RealtimeStatus/>
                         <OisStatusLine enabled={isOisEnabled()}/>
                     </StatusSection>
-                    {TRAINING_MODE && <StatusSection>
-                        <StatusLine color="hotpink">TRAINING USE ONLY</StatusLine>
-                    </StatusSection>}
                 </Stack>
                 <span style={{flexGrow: 1,}}></span>
                 <AppPickerMenu/>

@@ -3,7 +3,6 @@ import React, {useState} from 'react';
 import {TmuNotice} from "@/generated/prisma/client";
 import {Box, Grid, Tab, Tabs, TextField} from "@mui/material";
 import {fetchSuaRequests} from "@/actions/sua";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import SuaRequestInformation from "@/components/SuaRequest/SuaRequestInformation";
 import TmuNotices from "@/components/Tmu/TmuNotices";
 import {useLocalStorage} from "@/hooks/useLocalStorage";
@@ -19,8 +18,7 @@ export default function RadarTabs({facilityId, initialNotices}: {
     initialNotices: TmuNotice[],
 }) {
 
-    const trainingMode = useTrainingMode();
-    const {data: suaRequests} = useServerQuery('sua', fetchSuaRequests, {interval: 30 * 1000, enabled: !trainingMode});
+    const {data: suaRequests} = useServerQuery('sua', fetchSuaRequests, {interval: 30 * 1000});
     const [selectedTab, setSelectedTab] = useState<RadarTab | null>(null);
     // Kept per facility in this browser, so it survives a reload.
     const [scratchpad, setScratchpad] = useLocalStorage(`scratchpad-${facilityId}`);
@@ -44,7 +42,7 @@ export default function RadarTabs({facilityId, initialNotices}: {
                 <TmuNotices facilityId={facilityId} initialNotices={initialNotices}/>
             </Box>
             <Box sx={panelSx('sua')}>
-                <SuaRequestInformation suaRequests={suaRequests} trainingMode={trainingMode}/>
+                <SuaRequestInformation suaRequests={suaRequests}/>
             </Box>
             <Box sx={{...panelSx('scratchpad'), p: 1, overflowY: 'hidden', display: tab === 'scratchpad' ? 'flex' : 'none',}}>
                 <TextField multiline fullWidth value={scratchpad} onChange={(e) => setScratchpad(e.target.value)}

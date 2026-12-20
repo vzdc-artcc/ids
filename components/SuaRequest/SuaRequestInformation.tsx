@@ -10,9 +10,8 @@ import {socket} from "@/lib/socket";
 export type SuaRequest = Awaited<ReturnType<typeof fetchSuaRequests>>[number];
 
 /** The SUA requests. Keep it mounted while hidden: it also announces when one goes active or inactive. */
-export default function SuaRequestInformation({suaRequests, trainingMode}: {
+export default function SuaRequestInformation({suaRequests}: {
     suaRequests?: SuaRequest[],
-    trainingMode: boolean,
 }) {
 
     const [activeSuas, setActiveSuas] = useState<string[]>([]);
@@ -35,7 +34,6 @@ export default function SuaRequestInformation({suaRequests, trainingMode}: {
 
     return (
         <>
-            {trainingMode && <Typography color="gray">DISABLED FOR TRAINING</Typography>}
             <Grid container columns={2} spacing={1}>
                 {suaRequests && suaRequests.map((request) => (
                     <Grid size={{xs: 2, lg: 1}} key={request.id} sx={{p: 0.5, border: 1, borderColor: 'red',}}>

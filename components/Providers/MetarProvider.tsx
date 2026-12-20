@@ -14,12 +14,12 @@ type MetarContextValue = {
 const MetarContext = createContext<MetarContextValue | null>(null);
 
 /** The current METAR for a complete, uppercase ICAO code, or undefined while it is loading. */
-export const useMetar = (icao: string, enabled = true): string | undefined => {
+export const useMetar = (icao: string): string | undefined => {
     const context = useContext(MetarContext);
     if (!context) throw new Error('useMetar must be used inside MetarProvider');
 
     const {metars, watch} = context;
-    const active = enabled && icao.length === 4;
+    const active = icao.length === 4;
 
     useEffect(() => {
         if (active) return watch(icao);

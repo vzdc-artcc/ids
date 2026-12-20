@@ -4,7 +4,6 @@ import {Grid, Tooltip, Typography} from "@mui/material";
 import {Airport} from "@/generated/prisma/client";
 import OnlineControllers from "@/components/Airport/OnlineControllers";
 import {useVnasFeed} from "@/components/Providers/RealtimeProvider";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerState} from "@/hooks/useServerState";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
@@ -13,7 +12,6 @@ import {findPositions, formatFrequency, getPositionLevel, isLocalPosition} from 
 
 export default function AirportLocalInformation({airport, small}: { airport: Airport, small?: boolean, }) {
 
-    const trainingMode = useTrainingMode();
     // Sorted by level, so the last one is the highest position online.
     // The ID in vNAS is the ICAO code without the K.
     const positions = findPositions(useVnasFeed(), (position) =>
@@ -28,9 +26,9 @@ export default function AirportLocalInformation({airport, small}: { airport: Air
     }]);
 
     if (small) {
-        const highest = trainingMode ? undefined : positions.at(-1);
-        const position = trainingMode ? '' : `${highest?.defaultCallsign.slice(-3) || 'CLSD'}/`;
-        const frequency = localSplit.length > 0 ? 'SPLIT' : highest ? formatFrequency(highest) : (trainingMode ? '' : 'CTAF');
+        const highest = positions.at(-1);
+        const position = `${highest?.defaultCallsign.slice(-3) || 'CLSD'}/`;
+        const frequency = localSplit.length > 0 ? 'SPLIT' : highest ? formatFrequency(highest) : 'CTAF';
 
         return (
             <Grid size={2} sx={{border: 1,}}>

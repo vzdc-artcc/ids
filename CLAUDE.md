@@ -2,7 +2,7 @@
 
 The Information Display System of the Virtual Washington ARTCC (vZDC), a VATSIM facility. One screen gives controllers the weather and ATIS, runways in use, online positions, charts, SOPs, TMU notices and messages, and departure releases. It is for VATSIM only and is not affiliated with vNAS.
 
-Live at ids.vzdc.org, with a training copy at train.ids.vzdc.org.
+Live at ids.vzdc.org.
 
 ## Stack and commands
 
@@ -15,7 +15,6 @@ Live at ids.vzdc.org, with a training copy at train.ids.vzdc.org.
 
 - `app/page.tsx`: the Facility Picker.
 - `app/app/airport/[id]`, `app/app/radar/[id]`, `app/app/tmu`, `app/app/conflict-probing`: the IDS pages. The radar page also serves the enroute IDS, ZDC.
-- `app/training`: training pages, shown only when `TRAINING_MODE=true`.
 - `app/admin`: settings for airports, radars and sectors, airspaces, flow presets, and the order of facilities.
 - `app/api`: routes for the websocket server, the vZDC website (`sectors`, `sector`, `radar`), vATIS flow, OIS sync, and exports.
 - `components/Viewer`: one component for each viewer tray tool. The tray buttons are in `components/Tray/ButtonsTray.tsx`.
@@ -33,7 +32,7 @@ Changes often span these repos. Check whether a change in one needs a matching c
 ## Rules
 
 - **OIS is live.** Releases from OIS reach real pilots. Leave `OIS_API_TOKEN` empty in development, and never run the app, tests, or screenshot setups against the real OIS URL or token. Never print or commit tokens or `.env` files. The websocket repo is public.
-- **Deployment.** Pushing to `master` deploys to production. Pushes to `next` and `training` also build and publish Docker images. Work on a branch, and push or open pull requests only when asked. CI builds pull requests to `master` and `next`.
+- **Deployment.** Pushing to `master` deploys to production. Pushes to `next` also build and publish Docker images. Work on a branch, and push or open pull requests only when asked. CI builds pull requests to `master` and `next`.
 - **Memory and the database.** Production runs on small Kubernetes nodes, about 2 GB each, with Postgres in the cluster. A change must use the same memory as before or less. Keep the database pool small: `DATABASE_POOL_MAX` defaults to 4, and there should be one pool per process. Avoid running many queries in parallel. Before pushing, pressure test the old and new versions in Docker at the same fixed request rate.
 - **Viewer state.** The viewer keeps its state in URL search params (`facility${n}`, `startAirport${n}`, `url${n}`, `urlName${n}`). Read them there instead of adding callback props or lifting state.
 - **Commits.** Use Conventional Commits with a scope, for example `feat(release): …`, `fix(tmu): …`, or `style(viewer): …`. Write the description in plain lowercase words.

@@ -43,7 +43,7 @@ export function RealtimeStatus() {
 /** Problems that pass by themselves. */
 const MINOR_OIS_PROBLEMS: OisProblem[] = ['LIMIT', 'TIMEOUT'];
 
-/** Whether release times come from OIS. `enabled` is false when this IDS has no token, or is for training. */
+/** Whether release times come from OIS. `enabled` is false when this IDS has no token. */
 export function OisStatusLine({enabled}: { enabled: boolean }) {
 
     const status = useOisStatus();

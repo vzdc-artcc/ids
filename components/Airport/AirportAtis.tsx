@@ -2,7 +2,6 @@
 import React from 'react';
 import {Box, CircularProgress, Divider, Grid, Stack, Tooltip, Typography} from "@mui/material";
 import {useMetar} from "@/components/Providers/MetarProvider";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import {useAtis} from "@/hooks/useAtis";
 import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerState} from "@/hooks/useServerState";
@@ -15,15 +14,11 @@ export default function AirportAtis({icao, small, atisIntegrationDisabled}: {
     atisIntegrationDisabled: boolean,
 }) {
 
-    const trainingMode = useTrainingMode();
-    const metar = useMetar(icao, !trainingMode);
+    const metar = useMetar(icao);
     const {combined, departure, arrival, loaded: atisLoaded} = useAtis(icao);
     const [atisDisabled, setAtisDisabled] = useServerState(atisIntegrationDisabled);
 
-    useSocketEvent(`${icao}-vatis-integration`, (enabled: boolean) => {
-        if (trainingMode) return;
-        setAtisDisabled(!enabled);
-    });
+    useSocketEvent(`${icao}-vatis-integration`, (enabled: boolean) => setAtisDisabled(!enabled));
 
     useMessageOnChange({disabled: atisDisabled}, ([{to}]) => [{
         text: `${icao} AUTO FLOW ${to ? 'OFF' : 'ON'}`,
@@ -41,7 +36,7 @@ export default function AirportAtis({icao, small, atisIntegrationDisabled}: {
         .filter(({to}) => to)
         .map(({key, to}) => ({text: `${icao} ${key} ${to}`, priority: 'medium'})));
 
-    const loading = !metar && !trainingMode;
+    const loading = !metar;
     const online = !!(combined || departure || arrival);
     const metarColor = getMetarColor(metar || '');
     const {wind, altimeter} = getWindAndAltimeter(metar || '');
