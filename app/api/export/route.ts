@@ -36,16 +36,6 @@ export async function GET() {
 
     const flowPresetRunways = await prisma.flowPresetRunway.findMany();
 
-    const defaultRadarConsolidations = await prisma.defaultRadarConsolidation.findMany({
-        include: {
-            secondarySectors: {
-                select: {
-                    id: true,
-                },
-            },
-        },
-    });
-
     const airspaceDiagrams = await prisma.airspaceDiagram.findMany();
 
     const airspaceImages = zip.folder("airspace-images");
@@ -97,7 +87,6 @@ export async function GET() {
         radarSectors,
         flowPresets,
         flowPresetRunways,
-        defaultRadarConsolidations,
         airspaceDiagrams,
     }
 

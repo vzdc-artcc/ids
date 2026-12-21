@@ -1,104 +1,45 @@
 'use client';
 import React from 'react';
 import {Box, Chip, Stack, Typography} from "@mui/material";
-import {fetchSigWx} from "@/actions/wx";
 import {useNow} from "@/hooks/useNow";
-import {useServerQuery} from "@/hooks/useServerQuery";
-
-type SigWxData = {
-    icaoId: string,
-    alphaChar: string,
-    seriesId: string,
-    recieptTime: string,
-    creationTime: string,
-    validTimeFrom: number,
-    validTimeTo: number,
-    airSigmetType: string,
-    hazard: string,
-    altitudeHi1: number,
-    altitudeHi2: number,
-    altitudeLow1: number | null,
-    altitudeLow2: number | null,
-    movementDir: number,
-    movementSpd: number,
-    rawAirSigmet: string,
-    postProcessFlag: number,
-    severity: number,
-    coords: {
-        lat: number,
-        lon: number,
-    }[],
-}
+import {useSigmets} from "@/hooks/useSigmets";
+import type {Sigmet} from "@/lib/sigmet";
 
 const HAZARD_COLORS: Record<string, string> = {
-    CONVECTIVE: '#f57c00',
+    CONV: '#f57c00',
     TURB: '#fbc02d',
     ICE: '#29b6f6',
-    IFR: '#ef5350',
-    'MTN OBSCN': '#ab47bc',
-    LLWS: '#66bb6a',
 };
 
-const REGION_LABELS: Record<string, string> = {
-    C: 'Central',
-    E: 'Eastern',
-    W: 'Western',
-};
-
-function formatTime(unix: number): string {
-    const d = new Date(unix * 1000);
-    const day = d.getUTCDate().toString().padStart(2, '0');
-    const hh = d.getUTCHours().toString().padStart(2, '0');
-    const mm = d.getUTCMinutes().toString().padStart(2, '0');
-    return `${day}/${hh}${mm}Z`;
-}
-
-function formatAltitude(ft: number | null): string {
-    if (ft === null || ft === undefined) return 'SFC';
-    return `FL${Math.round(ft / 100)}`;
-}
-
-function formatMovement(dir: number, spd: number): string {
-    if (!spd) return 'STNR';
-    return `${dir}° @ ${spd}kt`;
-}
-
-function SigmetCard({sigmet}: { sigmet: SigWxData }) {
-    const hazardColor = HAZARD_COLORS[sigmet.hazard] ?? '#90a4ae';
-    const altRange = sigmet.altitudeLow1 !== null
-        ? `${formatAltitude(sigmet.altitudeLow1)}–${formatAltitude(sigmet.altitudeHi1)}`
-        : `SFC–${formatAltitude(sigmet.altitudeHi1)}`;
+function SigmetCard({sigmet}: { sigmet: Sigmet }) {
+    const {name, region, hazard, altitudes, movement, validFrom, validUntil, text} = sigmet;
 
     return (
         <Box sx={{
             border: 1,
-            borderColor: sigmet.seriesId === 'E' ? 'red' : 'gray',
+            borderColor: region === 'Eastern' ? 'red' : 'gray',
             p: 1,
             mb: 1,
         }}>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{mb: 1}}>
                 <Typography variant="subtitle2" fontWeight="bold">
-                    {sigmet.seriesId}
+                    {name}
                 </Typography>
                 <Chip
-                    label={sigmet.hazard}
+                    label={hazard}
                     size="small"
                     sx={{
-                        backgroundColor: hazardColor,
+                        backgroundColor: HAZARD_COLORS[hazard] ?? '#90a4ae',
                         color: 'black',
                     }}
                 />
-                <Typography variant="caption" color="text.secondary">
-                    {REGION_LABELS[sigmet.alphaChar] ?? sigmet.alphaChar}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                    {altRange}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                    {formatMovement(sigmet.movementDir, sigmet.movementSpd)}
-                </Typography>
+                {[region, altitudes, movement].filter(Boolean).map((detail) => (
+                    <Typography key={detail} variant="caption" color="text.secondary">
+                        {detail}
+                    </Typography>
+                ))}
                 <Typography variant="caption" color="text.secondary" sx={{ml: 'auto !important'}}>
-                    {formatTime(sigmet.validTimeFrom)}–{formatTime(sigmet.validTimeTo)}
+                    {validFrom}–{validUntil}
                 </Typography>
             </Stack>
             <Typography sx={{
@@ -108,7 +49,7 @@ function SigmetCard({sigmet}: { sigmet: SigWxData }) {
                 wordBreak: 'break-word',
                 color: 'text.primary',
             }}>
-                {sigmet.rawAirSigmet}
+                {text}
             </Typography>
         </Box>
     );
@@ -123,15 +64,9 @@ const RADAR_LOOPS = [
     {region: 'CONUS', alt: 'CONUS radar', flex: '1 1 600px', maxWidth: 900},
 ];
 
-const easternFirst = (a: SigWxData, b: SigWxData) =>
-    Number(b.seriesId.startsWith('E')) - Number(a.seriesId.startsWith('E'));
-
 export default function Weather() {
     const cacheBuster = useNow(RADAR_REFRESH_MS);
-    const {data: sigWxData = []} = useServerQuery<SigWxData[]>('sigwx', fetchSigWx, {interval: 60 * 1000});
-
-    const sigmets = sigWxData.filter((s) => s.airSigmetType === 'SIGMET').sort(easternFirst);
-    const airmets = sigWxData.filter((s) => s.airSigmetType === 'AIRMET').sort(easternFirst);
+    const sigmets = useSigmets();
 
     return (
         <Box>
@@ -157,28 +92,17 @@ export default function Weather() {
                 ))}
             </Stack>
             <Box sx={{px: 1, mt: 1}}>
-                {[
-                    {label: 'SIGMETs', items: sigmets},
-                    {label: 'AIRMETs', items: airmets},
-                ].map(({label, items}) => (
-                    <Box key={label} sx={{pb: 3}}>
-                        <Typography variant="h6" gutterBottom>
-                            {label}{' '}
-                            <Typography component="span" variant="caption" color="text.secondary">
-                                ({items.length} active)
-                            </Typography>
-                        </Typography>
-                        {items.length === 0 ? (
-                            <Typography variant="body2" color="text.secondary" sx={{pl: 1}}>
-                                No active {label.toLowerCase()}.
-                            </Typography>
-                        ) : (
-                            items.map((sigmet, idx) => (
-                                <SigmetCard key={`${sigmet.seriesId}-${idx}`} sigmet={sigmet}/>
-                            ))
-                        )}
-                    </Box>
-                ))}
+                <Typography variant="h6" gutterBottom>
+                    SIGMETs{' '}
+                    {sigmets && <Typography component="span" variant="caption" color="text.secondary">
+                        ({sigmets.length} active)
+                    </Typography>}
+                </Typography>
+                {!sigmets && <Typography variant="body2" color="text.secondary" sx={{pl: 1}}>Loading...</Typography>}
+                {sigmets?.length === 0 && <Typography variant="body2" color="text.secondary" sx={{pl: 1}}>
+                    No active SIGMETs.
+                </Typography>}
+                {sigmets?.map((sigmet) => <SigmetCard key={sigmet.id} sigmet={sigmet}/>)}
             </Box>
         </Box>
     );

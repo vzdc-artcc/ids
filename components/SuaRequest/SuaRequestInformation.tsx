@@ -2,20 +2,27 @@
 import React, {useState} from 'react';
 import {Divider, Grid, Switch, Tooltip, Typography} from "@mui/material";
 import {fetchSuaRequests} from "@/actions/sua";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
-import {useServerQuery} from "@/hooks/useServerQuery";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
 import {formatZuluDate} from "@/lib/date";
 import {socket} from "@/lib/socket";
 
-export default function SuaRequestInformation() {
+export type SuaRequest = Awaited<ReturnType<typeof fetchSuaRequests>>[number];
 
-    const trainingMode = useTrainingMode();
-    const {data: suaRequests} = useServerQuery('sua', fetchSuaRequests, {interval: 30 * 1000, enabled: !trainingMode});
+/** The SUA requests. Keep it mounted while hidden: it also announces when one goes active or inactive. */
+export default function SuaRequestInformation({suaRequests}: {
+    suaRequests?: SuaRequest[],
+}) {
+
     const [activeSuas, setActiveSuas] = useState<string[]>([]);
 
     useSocketEvent('sua-activate', (id: string) => setActiveSuas((prev) => prev.includes(id) ? prev : [...prev, id]));
     useSocketEvent('sua-deactivate', (id: string) => setActiveSuas((prev) => prev.filter((suaId) => suaId !== id)));
+
+    useMessageOnChange(suaRequests && Object.fromEntries(suaRequests.map(({id, missionNumber}) =>
+        [id, {missionNumber, active: activeSuas.includes(id)}])), (changes) => changes
+        .filter(({from, to}) => from && to && from.active !== to.active)
+        .map(({to}) => ({text: `SUA #${to?.missionNumber} ${to?.active ? 'ACTIVE' : 'INACTIVE'}`, priority: 'medium'})));
 
     const toggleActiveSuaRequest = (id: string) => {
         if (activeSuas.includes(id)) {
@@ -26,9 +33,7 @@ export default function SuaRequestInformation() {
     }
 
     return (
-        <Grid size={5} sx={{border: 1, height: 250, overflowY: 'auto',}}>
-            <Typography variant="h6">SUA</Typography>
-            {trainingMode && <Typography color="gray">DISABLED FOR TRAINING</Typography>}
+        <>
             <Grid container columns={2} spacing={1}>
                 {suaRequests && suaRequests.map((request) => (
                     <Grid size={{xs: 2, lg: 1}} key={request.id} sx={{p: 0.5, border: 1, borderColor: 'red',}}>
@@ -57,6 +62,6 @@ export default function SuaRequestInformation() {
                     </Grid>
                 ))}
             </Grid>
-        </Grid>
+        </>
     );
 }

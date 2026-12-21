@@ -3,34 +3,52 @@ import React, {useState} from 'react';
 import Form from "next/form";
 import {Box, Button, FormControl, Grid, InputLabel, MenuItem, Select, TextField, Typography} from "@mui/material";
 import {createReleaseRequest} from "@/actions/release";
+import ReleasePeekField from "@/components/ReleaseRequest/ReleasePeekField";
 import {toast} from "react-toastify";
 import {socket} from "@/lib/socket";
-import {AIRCRAFT_STATES} from "@/types";
+import {useFormStatus} from "react-dom";
+import {getReleaseTimeText} from "@/lib/releaseRequest";
+import {AIRCRAFT_STATES, AIRCRAFT_TYPES} from "@/types";
 
-export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: string, onSubmit?: () => void }) {
+export default function ReleaseWindow({ facilityId }: { facilityId: string }) {
 
     const [initState, setInitState] = useState("PUSH");
     const [aircraftType, setAircraftType] = useState('J');
+    // A new key empties the peek after a request, so it can't show a stale answer.
+    const [peekKey, setPeekKey] = useState(0);
 
     const handleSubmit = async (formData: FormData) => {
-        const { request, errors }  = await createReleaseRequest(formData.get('origin') as string || facilityId, formData);
+        // An error in a form action would replace the whole page.
+        const result = await createReleaseRequest(formData.get('origin') as string || facilityId, formData).catch((error) => {
+            console.error('Error requesting the release:', error);
+            return null;
+        });
+        if (!result) {
+            toast.error('The release may not have been requested. Check the list and try again.');
+            return;
+        }
 
+        const { request, errors } = result;
         if (errors) {
             toast.error(errors.map(e => e.message).join('\n'));
             return;
         }
 
         socket.emit('new-release-request', request.id);
-        toast.success(`${request.callsign} FROM ${request.origin} -> ${request.destination}`);
-        onSubmit?.();
+        // Most requests get their time at once.
+        toast.success(request.released
+            ? `${request.callsign} REL ${getReleaseTimeText(request)}`
+            : `${request.callsign} FROM ${request.origin} -> ${request.destination}, AWAITING TMU`);
         setInitState("PUSH");
         setAircraftType('J');
+        setPeekKey((key) => key + 1);
     }
 
     return (
         <Box sx={{ mx: 2, }}>
             <Typography variant="h5" gutterBottom textAlign="center" fontWeight="bold">Departure Release Request</Typography>
             <Typography textAlign="center" sx={{ mb: 2, }}>Use <b>only</b> during periods of high traffic volume or if instructed to do so by event staff or overlying ATC.</Typography>
+            <Box sx={{mb: 2,}}><ReleasePeekField key={peekKey} facility={facilityId}/></Box>
             <Form action={handleSubmit}>
                 <Grid container columns={6} spacing={1}>
                     <Grid size={2}>
@@ -46,10 +64,10 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                     <Grid size={2}>
                         <TextField
                             variant="filled"
-                            label="TO"
+                            label="TO (optional)"
                             placeholder="Destination"
+                            helperText="Blank: the filed destination."
                             name="destination"
-                            required
                             fullWidth
                         />
                     </Grid>
@@ -62,7 +80,6 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                             defaultValue={facilityId}
                             required
                             fullWidth
-                            helperText={!facilityId ? "TMU IDS ONLY: Include the facility ID of the origin (ZDC, PCT, KDCA, etc.) to have it pair to the appropriate facility." : '' }
                         />
                     </Grid>
 
@@ -92,11 +109,9 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                                 onChange={e => setAircraftType(e.target.value)}
                                 required
                             >
-                                <MenuItem value="J">JET</MenuItem>
-                                <MenuItem value="P">PROPELLER</MenuItem>
-                                <MenuItem value="H">HEAVY</MenuItem>
-                                <MenuItem value="S">SUPER</MenuItem>
-                                <MenuItem value="FPL">OTHER</MenuItem>
+                                {Object.entries(AIRCRAFT_TYPES).map(([type, name]) => (
+                                    <MenuItem key={type} value={type}>{name}</MenuItem>
+                                ))}
                             </Select>
                         </FormControl>
                     </Grid>
@@ -110,14 +125,24 @@ export default function ReleaseWindow({ facilityId, onSubmit }: { facilityId: st
                         />
                     </Grid>
                     <Grid size={6}>
-                        <Button type="submit" size="large" variant="contained" sx={{ width: '100%', }}>
-                            Submit
-                        </Button>
+                        <SubmitButton/>
                         <Typography variant="subtitle2" gutterBottom>**Text will be auto-capitalized upon submission.</Typography>
                     </Grid>
                 </Grid>
             </Form>
         </Box>
 
+    );
+}
+
+/** Getting the time can take a few seconds. */
+function SubmitButton() {
+
+    const {pending} = useFormStatus();
+
+    return (
+        <Button type="submit" size="large" variant="contained" loading={pending} sx={{ width: '100%', }}>
+            Submit
+        </Button>
     );
 }

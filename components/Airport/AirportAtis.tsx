@@ -1,10 +1,9 @@
 'use client';
 import React from 'react';
 import {Box, CircularProgress, Divider, Grid, Stack, Tooltip, Typography} from "@mui/material";
-import {toast} from "react-toastify";
 import {useMetar} from "@/components/Providers/MetarProvider";
-import {useTrainingMode} from "@/components/Providers/TrainingModeProvider";
 import {useAtis} from "@/hooks/useAtis";
+import {useMessageOnChange} from "@/hooks/useMessageOnChange";
 import {useServerState} from "@/hooks/useServerState";
 import {useSocketEvent} from "@/hooks/useSocketEvent";
 import {getMetarColor, getWindAndAltimeter} from "@/lib/metar";
@@ -15,18 +14,29 @@ export default function AirportAtis({icao, small, atisIntegrationDisabled}: {
     atisIntegrationDisabled: boolean,
 }) {
 
-    const trainingMode = useTrainingMode();
-    const metar = useMetar(icao, !trainingMode);
-    const {combined, departure, arrival} = useAtis(icao);
+    const metar = useMetar(icao);
+    const {combined, departure, arrival, loaded: atisLoaded} = useAtis(icao);
     const [atisDisabled, setAtisDisabled] = useServerState(atisIntegrationDisabled);
 
-    useSocketEvent(`${icao}-vatis-integration`, (enabled: boolean) => {
-        if (trainingMode) return;
-        setAtisDisabled(!enabled);
-        toast.warning(`ATIS Mode changed for ${icao}`);
-    });
+    useSocketEvent(`${icao}-vatis-integration`, (enabled: boolean) => setAtisDisabled(!enabled));
 
-    const loading = !metar && !trainingMode;
+    useMessageOnChange({disabled: atisDisabled}, ([{to}]) => [{
+        text: `${icao} AUTO FLOW ${to ? 'OFF' : 'ON'}`,
+        priority: 'low',
+    }]);
+
+    const letters = {
+        'ATIS': combined?.atisLetter,
+        'DEP ATIS': departure?.atisLetter,
+        'ARR ATIS': arrival?.atisLetter,
+    };
+    const knownLetters = Object.fromEntries(Object.entries(letters).filter(([, letter]) => letter && letter !== '-'));
+
+    useMessageOnChange(atisLoaded ? knownLetters : undefined, (changes) => changes
+        .filter(({to}) => to)
+        .map(({key, to}) => ({text: `${icao} ${key} ${to}`, priority: 'medium'})));
+
+    const loading = !metar;
     const online = !!(combined || departure || arrival);
     const metarColor = getMetarColor(metar || '');
     const {wind, altimeter} = getWindAndAltimeter(metar || '');

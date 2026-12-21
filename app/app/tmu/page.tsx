@@ -1,11 +1,10 @@
-import React, {Suspense} from 'react';
-import {Box, Button, CircularProgress, Stack, Typography, Accordion, AccordionSummary, AccordionDetails} from "@mui/material";
-import TmuTable from "@/components/Admin/TMU/TmuTable";
-import ReleaseRequestViewer from "@/components/ReleaseRequest/ReleaseRequestViewer";
-import Link from "next/link";
-import {fetchReleaseRequests} from "@/actions/release";
-import {Add, Reorder, ExpandMore} from "@mui/icons-material";
+import React from 'react';
 import {Metadata} from "next";
+import {fetchReleaseRequests} from "@/actions/release";
+import {fetchNoticeFacilities, fetchTmuNotices} from "@/actions/tmu";
+import TmuConsole from "@/components/Tmu/TmuConsole";
+import {isOisEnabled} from "@/lib/ois";
+import {getSession} from "@/lib/session";
 
 export const metadata: Metadata = {
     title: 'TMU',
@@ -13,37 +12,16 @@ export const metadata: Metadata = {
 
 export default async function Page() {
 
-    const releaseRequests = await fetchReleaseRequests();
+    // Nothing but the navbar, which has the login button.
+    if (!await getSession()) {
+        return null;
+    }
 
-    return (
-        <Stack direction="column" spacing={2}>
-            <Box sx={{ border: 1, p: 1 }}>
-                <Typography gutterBottom textAlign="center">TRAFFIC MANAGEMENT ONLY</Typography>
-                <ReleaseRequestViewer initialRequests={releaseRequests}/>
-            </Box>
+    const [releaseRequests, notices, facilities] = await Promise.all([
+        fetchReleaseRequests(),
+        fetchTmuNotices(),
+        fetchNoticeFacilities(),
+    ]);
 
-            <Accordion>
-                <AccordionSummary expandIcon={<ExpandMore />}>
-                    <Typography variant="h5">T.M.U Notices</Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                    <Stack direction="column" spacing={2} sx={{ width: '100%' }}>
-                        <Box>
-                            <Link href="/app/tmu/order" style={{color: 'inherit',}}>
-                                <Button variant="outlined" color="inherit" size="small" startIcon={<Reorder/>}
-                                        sx={{mr: 1,}}>Order</Button>
-                            </Link>
-                            <Link href="/app/tmu/new">
-                                <Button variant="contained" startIcon={<Add/>}>Broadcast</Button>
-                            </Link>
-                        </Box>
-                        <Suspense fallback={<CircularProgress />}>
-                            <TmuTable/>
-                        </Suspense>
-                    </Stack>
-                </AccordionDetails>
-            </Accordion>
-        </Stack>
-    );
-
+    return <TmuConsole facilities={facilities} releaseRequests={releaseRequests} autoReleases={isOisEnabled()} initialNotices={notices}/>;
 }

@@ -11,7 +11,8 @@ export default function AirportInformationSmall({airport, runways, height}: {
     height: number | string,
 }) {
     return (
-        <Grid container columns={10} sx={{height,}}>
+        // A minimum, not a fixed height: runways that wrap make the row taller instead of covering the next one.
+        <Grid container columns={10} sx={{minHeight: height,}}>
             <AirportAtis icao={airport.icao} small atisIntegrationDisabled={airport.disableAutoAtis}/>
             <AirportFlowGridItem airport={airport} runways={runways} small/>
             <AirportLocalInformation airport={airport} small/>

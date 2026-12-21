@@ -31,11 +31,16 @@ export default function ButtonsTray({airport, radar,}: { airport?: Airport, rada
                 <ViewerButton color="inherit" href={hrefToLoad({viewer: 'wx'})}>WX</ViewerButton>
                 <ViewerButton color="inherit" sx={{backgroundColor: 'lightcyan', color: 'black',}}
                               href={hrefToLoad({viewer: 'rel', facility})}>REL</ViewerButton>
-                <ViewerButton color="inherit" sx={{backgroundColor: 'darkviolet', color: 'white',}}
-                              href={hrefToLoad({viewer: 'conflict-probing'})}>CONF-P</ViewerButton>
+                {radar?.isEnrouteFacility && <>
+                    <ViewerButton color="inherit" sx={{backgroundColor: 'darkviolet', color: 'white',}}
+                                  href={hrefToLoad({viewer: 'conflict-probing'})}>CONF-P</ViewerButton>
+                    <ViewerButton color="inherit" sx={{backgroundColor: 'darkviolet', color: 'white',}}
+                                  href={hrefToLoad({viewer: 'restrictions'})}>RSTR</ViewerButton>
+                </>}
                 <ViewerButton color="success"
                               href={hrefToLoad({viewer: 'prd', startAirport: airport?.iata})}>PRD</ViewerButton>
                 <ViewerButton color="success" href={hrefToLoad({viewer: 'cs'})}>C/S</ViewerButton>
+                <ViewerButton color="success" href={hrefToLoad({viewer: 'acft'})}>ACFT</ViewerButton>
                 <ViewerButton color="secondary" href={hrefToLoad({viewer: 'sop', facility})}>SOP</ViewerButton>
                 <ViewerButton color="secondary"
                               href={hrefToLoad({viewer: 'url', url: PUBLICATIONS_URL, urlName: 'PUB'})}
@@ -47,8 +52,6 @@ export default function ButtonsTray({airport, radar,}: { airport?: Airport, rada
                 <ViewerButton color="secondary"
                               href={hrefToLoad({viewer: 'url', url: 'https://asx.vzdc.org', urlName: 'ASX'})}>ASX</ViewerButton>
                 <ViewerButton color="info" href={hrefToLoad({viewer: 'set-airport'})}>ARP/SET</ViewerButton>
-                <ViewerButton color="info" href={hrefToLoad({viewer: 'set-radar'})}>RDR/SET</ViewerButton>
-                <ViewerButton color="info" href={hrefToLoad({viewer: 'consol'})}>RDR/CONSOL</ViewerButton>
                 <ViewerButton color="warning" href={hrefToLoad({viewer: 'position'})}>POS</ViewerButton>
                 <ViewerButton color="error" href={hrefToLoad({viewer: 'emergency'})}>EMRG</ViewerButton>
                 <ViewerButton color="primary" href={hrefToLoad({})}>CLR</ViewerButton>

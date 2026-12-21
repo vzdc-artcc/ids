@@ -5,7 +5,6 @@ import {
     AirplanemodeActive,
     CellTower,
     FileOpen,
-    GridView,
     Home,
     ImportExport,
     ListAlt,
@@ -50,14 +49,6 @@ export default function AdminMenu() {
                             <ListItemText primary="Radar Facilities"/>
                         </ListItemButton>
                     </Link>
-                    <Link href="/admin/radar-consolidations" style={{textDecoration: 'none', color: 'inherit',}}>
-                        <ListItemButton>
-                            <ListItemIcon>
-                                <GridView/>
-                            </ListItemIcon>
-                            <ListItemText primary="Default Consolidations"/>
-                        </ListItemButton>
-                    </Link>
                     {/*<Link href="/admin/airspaces" style={{textDecoration: 'none', color: 'inherit',}}>*/}
                     {/*    <ListItemButton>*/}
                     {/*        <ListItemIcon>*/}
@@ -66,7 +57,7 @@ export default function AdminMenu() {
                     {/*        <ListItemText primary="Airspace Diagrams"/>*/}
                     {/*    </ListItemButton>*/}
                     {/*</Link>*/}
-                    <Link href="/admin/tmu" style={{textDecoration: 'none', color: 'inherit',}}>
+                    <Link href="/app/tmu" style={{textDecoration: 'none', color: 'inherit',}}>
                         <ListItemButton>
                             <ListItemIcon>
                                 <CellTower/>

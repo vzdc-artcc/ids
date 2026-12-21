@@ -2,6 +2,7 @@
 
 import {readFile} from 'fs/promises';
 import {join} from 'path';
+import {parseCSVLine} from "@/lib/csv";
 
 export type CallsignData = {
     telephony: string;
@@ -55,38 +56,3 @@ export const getCallsign = async (code: string): Promise<CallsignData | undefine
     await fetchAllCallsigns();
     return CALLSIGNS[code.toUpperCase()];
 }
-
-// Helper function to parse a CSV line respecting quoted fields
-const parseCSVLine = (line: string): string[] => {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-
-    for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        const nextChar = line[i + 1];
-
-        if (char === '"') {
-            if (inQuotes && nextChar === '"') {
-                // Escaped quote: ""
-                current += '"';
-                i++; // Skip next quote
-            } else {
-                // Toggle quote state
-                inQuotes = !inQuotes;
-            }
-        } else if (char === ',' && !inQuotes) {
-            // Comma outside quotes: field separator
-            result.push(current.trim());
-            current = '';
-        } else {
-            current += char;
-        }
-    }
-
-    // Add final field
-    result.push(current.trim());
-
-    return result;
-}
-

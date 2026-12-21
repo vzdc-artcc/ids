@@ -1,7 +1,40 @@
 import type {ReleaseRequest} from "@/generated/prisma/client";
-import {AIRCRAFT_STATES, QueuedReleaseRequest} from "@/types";
+import {formatZuluDate} from "@/lib/date";
+import {AIRCRAFT_STATES, OisRelease, QueuedReleaseRequest} from "@/types";
 
 const MINUTE = 60 * 1000;
+
+/** IDS stores IAD for KIAD. OIS wants the ICAO id. */
+export const toIcao = (id: string) => id.length === 3 ? `K${id}` : id;
+
+/** The `ois` column, which Prisma only knows as JSON. */
+export const getOis = (rr: Pick<ReleaseRequest, 'ois'>) => rr.ois as OisRelease | null;
+
+/** IDS stores US airports without the K: KBOS is BOS. */
+export const toIdsAirport = (id: string) => id.startsWith('K') && id.length === 4 ? id.substring(1) : id;
+
+/** Who made the time of a released request: OIS by itself, a person in OIS, or the TMU in IDS. */
+export type ReleaseSource = 'AUTO' | 'OIS MANUAL' | 'IDS MANUAL';
+
+/** For awareness only: one letter, with the detail on hover. */
+export const RELEASE_SOURCE_TAGS: Record<ReleaseSource, { tag: string, title: string }> = {
+    'AUTO': {tag: 'A', title: 'Automatic (OIS)'},
+    'OIS MANUAL': {tag: 'M', title: 'Manual (OIS)'},
+    'IDS MANUAL': {tag: 'M', title: 'Manual (IDS)'},
+};
+
+export const getReleaseSource = (rr: Pick<ReleaseRequest, 'ois' | 'released'>): ReleaseSource | undefined => {
+    if (!rr.released) return undefined;
+    const ois = getOis(rr);
+    if (!ois?.auto) return 'IDS MANUAL';
+    return ois.source === 'ois' ? 'OIS MANUAL' : 'AUTO';
+}
+
+/** The filed destination, when the controller typed another one. */
+export const getFiledArrivalMismatch = (rr: Pick<ReleaseRequest, 'ois' | 'destination'>) => {
+    const ois = getOis(rr);
+    return ois && ois.arrival && ois.arrival !== toIcao(rr.destination) ? ois.arrival : undefined;
+}
 
 export type ReleaseStatus = 'ACTIVE' | 'SOON' | 'PENDING' | 'EXPIRED';
 
@@ -55,9 +88,13 @@ const getStatus = (rr: ReleaseRequest, now: number, lowerDate?: Date, upperDate?
     }
 }
 
+const getWindow = ({releaseTime}: Pick<ReleaseRequest, 'releaseTime'>) => releaseTime ? {
+    lowerDate: new Date(releaseTime.getTime() - MINUTE),
+    upperDate: new Date(releaseTime.getTime() + 2 * MINUTE),
+} : {};
+
 export const withStatus = (rr: QueuedReleaseRequest, now: number): ReleaseRequestWithStatus => {
-    const lowerDate = rr.releaseTime ? new Date(rr.releaseTime.getTime() - MINUTE) : undefined;
-    const upperDate = rr.releaseTime ? new Date(rr.releaseTime.getTime() + 2 * MINUTE) : undefined;
+    const {lowerDate, upperDate} = getWindow(rr);
 
     return {...rr, status: getStatus(rr, now, lowerDate, upperDate), lowerDate, upperDate};
 }
@@ -75,7 +112,7 @@ export const compareByStatus = (a: ReleaseRequestWithStatus, b: ReleaseRequestWi
 }
 
 /** Whether the aircraft missed its release. Unlike shouldKeepReleaseRequest, there is no grace period. */
-export const isReleaseExpired = (rr: ReleaseRequest, now: number): boolean => {
+export const isReleaseExpired = (rr: Pick<ReleaseRequest, 'releaseTime' | 'condition'>, now: number): boolean => {
     if (!rr.releaseTime) return false;
     switch (rr.condition) {
         case 'window':
@@ -84,5 +121,21 @@ export const isReleaseExpired = (rr: ReleaseRequest, now: number): boolean => {
             return now > rr.releaseTime.getTime();
         default:
             return false;
+    }
+}
+
+export const getReleaseTimeText = (rr: Pick<ReleaseRequest, 'released' | 'releaseTime' | 'condition'>): string => {
+    if (!rr.released) return '-/-';
+
+    const {lowerDate, upperDate} = getWindow(rr);
+    switch (rr.condition) {
+        case 'window':
+            return lowerDate && upperDate ? `${formatZuluDate(lowerDate, true)} - ${formatZuluDate(upperDate, true).substring(2)}` : 'ANY';
+        case 'before':
+            return rr.releaseTime ? `AIRBORNE BEFORE ${formatZuluDate(rr.releaseTime, true)}` : 'ERR';
+        case 'after':
+            return rr.releaseTime ? `AIRBORNE AFTER ${formatZuluDate(rr.releaseTime, true)}` : 'ERR';
+        default:
+            return 'ERR';
     }
 }

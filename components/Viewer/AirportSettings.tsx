@@ -1,7 +1,7 @@
 'use client';
 import React, {useState} from 'react';
 import {Airport, AirportRunway, FlowPreset, FlowPresetRunway} from "@/generated/prisma/client";
-import {fetchAllAirports, updateFlow, updateLocalSplit, updateNotams, updateVatisFlag} from "@/actions/airport";
+import {fetchAllAirports, updateFlow, updateLocalSplit, updateVatisFlag} from "@/actions/airport";
 import {
     Autocomplete,
     Box,
@@ -74,7 +74,6 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
         airport.runways.map(({id, inUseDepartureTypes, inUseApproachTypes}) => [id, {inUseDepartureTypes, inUseApproachTypes}])
     ));
     const [localSplit, setLocalSplit] = useState(joinLines(airport.localSplit));
-    const [notams, setNotams] = useState(joinLines(airport.notams));
 
     const handleRunwayChange = (runwayId: string, type: 'inUseDepartureTypes' | 'inUseApproachTypes', values: string[]) => {
         setRunwaySettings((prev) => ({
@@ -89,12 +88,14 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
     const handleFlowPresetChange = (preset: FlowPresetWithRunways | null) => {
         setSelectedFlowPreset(preset);
         if (preset) {
-            setRunwaySettings(Object.fromEntries(
-                preset.runways.map(({runwayId, departureTypes, approachTypes}) => [runwayId, {
-                    inUseDepartureTypes: departureTypes,
-                    inUseApproachTypes: approachTypes,
-                }])
-            ));
+            // Runways that are not part of the preset are not in use, so they have to be saved as well.
+            setRunwaySettings(Object.fromEntries(airport.runways.map(({id}) => {
+                const runway = preset.runways.find(({runwayId}) => runwayId === id);
+                return [id, {
+                    inUseDepartureTypes: runway?.departureTypes ?? [],
+                    inUseApproachTypes: runway?.approachTypes ?? [],
+                }];
+            })));
         }
     };
 
@@ -116,14 +117,6 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
 
         toast.success('Local Split updated successfully');
         socket.emit(`${updated.facilityId}-lcl-split`, updated.localSplit);
-        onSaved();
-    };
-
-    const saveNotams = async () => {
-        const {airport: updated} = await updateNotams(airport.id, splitLines(notams));
-
-        toast.success('NOTAMs updated successfully');
-        socket.emit(`${updated.facilityId}-notam`, updated.notams);
         onSaved();
     };
 
@@ -196,18 +189,7 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
                         multiline
                         sx={{mb: 1,}}
                     />
-                    <Button variant="contained" onClick={saveLocalSplit} sx={{mb: 2,}}>Save Local Split</Button>
-                    <TextField
-                        label="NOTAMs"
-                        placeholder="Separate each NOTAM with a new line"
-                        variant="outlined"
-                        value={notams}
-                        onChange={(e) => setNotams(e.target.value)}
-                        fullWidth
-                        multiline
-                        sx={{mb: 1,}}
-                    />
-                    <Button variant="contained" onClick={saveNotams}>Save NOTAMs</Button>
+                    <Button variant="contained" onClick={saveLocalSplit}>Save Local Split</Button>
                 </CardContent>
             </Card>
         </>

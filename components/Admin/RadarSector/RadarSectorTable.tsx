@@ -56,7 +56,7 @@ export default function RadarSectorTable({radar}: { radar: Radar, }) {
                 <DeleteButton key={params.row.id} id={params.row.id} label="Delete Radar Sector"
                               deleteFunction={deleteRadarSector}
                               onSuccess={() => toast.success('Radar deleted successfully!')}
-                              warningMessage="Are you sure you want to delete this sector? Click again to confirm."/>,
+                              warningMessage="The sector splits of events on the website and the ASX may use this sector. Click again to delete it."/>,
             ],
         }
     ];

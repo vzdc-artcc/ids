@@ -79,7 +79,6 @@ export default function Page() {
                             <Typography>ALL Radar Sectors</Typography>
                             <Typography>ALL Flow Presets</Typography>
                             <Typography>ALL Flow Preset Runways</Typography>
-                            <Typography>ALL Default Radar Consolidations</Typography>
                             <Typography>ALL Airspace Diagrams</Typography>
                         </Box>
                         <FormControlLabel
