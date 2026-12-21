@@ -24,7 +24,7 @@
     "file-saver": "^2.0.5",
     "jszip": "^3.10.1",
     "maplibre-gl": "^5.17.0",
-    "next": "^16.2.1",
+    "next": "^16.5.3",
     "pg": "^8.18.0",
     "prisma": "^7.3.0",
     "react": "^19.2.4",
@@ -43,7 +43,7 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
-    "eslint-config-next": "^16.2.1",
+    "eslint-config-next": "^16.5.3",
     "tsx": "^4.21.0",
     "typescript": "^5"
   }
