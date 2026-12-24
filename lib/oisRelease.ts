@@ -12,6 +12,9 @@ const SUBMIT_BUDGET = 8 * 1000;
 /** An automatic ANY never expires by itself. Sync deletes it once the aircraft is gone, or after this long. */
 const ANY_MAX_AGE = 90 * MINUTE;
 const SYNC_COOLDOWN = 5 * 1000;
+/** A request made at most this long ago may still be waiting for its time from OIS. */
+const IN_FLIGHT = SUBMIT_BUDGET + 2 * 1000;
+const TWIN_CHECK_INTERVAL = 500;
 
 /** Requests whose time came from OIS, and that no person has changed since. */
 export const autoWhere = {ois: {path: ['auto'], equals: true}} satisfies Prisma.ReleaseRequestWhereInput;
@@ -103,10 +106,44 @@ export const returnToOis = async (request: ReleaseRequest): Promise<{ request: R
     return {request: merge(request, data)};
 }
 
-/** Gives a new request its time from OIS. Returns the request as saved. */
-export const autoRelease = async (request: ReleaseRequest): Promise<ReleaseRequest> => {
-    if (!isOisEnabled()) return request;
+/**
+ * Saves a new request, and gives it its time from OIS. Returns the request as saved.
+ *
+ * Two controllers can request the same flight at the same moment. If both asked OIS, the second would move the slot of the
+ * first, whose controller then has a time that OIS no longer knows. The lock makes the second one see the first, also when
+ * they reach different instances of the IDS. It is held only to save the request, not while OIS answers.
+ */
+export const createRelease = async (data: Prisma.ReleaseRequestUncheckedCreateInput): Promise<ReleaseRequest> => {
+    if (!isOisEnabled()) return prisma.releaseRequest.create({data});
 
+    const {request, first} = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${data.callsign}))`;
+        const first = await tx.releaseRequest.findFirst({
+            where: {callsign: data.callsign, released: false, initTime: {gt: new Date(Date.now() - IN_FLIGHT)}},
+            orderBy: {initTime: 'asc'},
+            select: {id: true, initTime: true},
+        });
+        return {request: await tx.releaseRequest.create({data}), first};
+    });
+
+    // OIS gave the first one no time, so it is up to the TMU, for this one too.
+    if (first && !await waitForAnswer(first)) return request;
+    return autoRelease(request);
+}
+
+/** Waits until a request has its time, or is deleted. Returns false if it still has none when OIS must have answered. */
+const waitForAnswer = async ({id, initTime}: Pick<ReleaseRequest, 'id' | 'initTime'>) => {
+    while (Date.now() < initTime.getTime() + IN_FLIGHT) {
+        const request = await prisma.releaseRequest.findUnique({where: {id}, select: {released: true, ois: true}});
+        if (!request || request.released) return true;
+        // OIS answered with the flight plan only.
+        if (request.ois) return false;
+        await new Promise((resolve) => setTimeout(resolve, TWIN_CHECK_INTERVAL));
+    }
+    return false;
+}
+
+const autoRelease = async (request: ReleaseRequest): Promise<ReleaseRequest> => {
     // A second request for the same flight gets the same time, and must not move or clear the release of the first.
     const twin = await findTwin(request.callsign, [request.id], {withTime: true});
     const twinOis = twin && getOis(twin);
