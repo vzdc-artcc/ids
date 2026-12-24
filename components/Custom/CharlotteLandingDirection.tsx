@@ -18,6 +18,9 @@ export default function CharlotteLandingDirection() {
             }
 
             socket.emit(`KCLT-flow`, [res.newOpsRunway]);
+        }).catch((error) => {
+            console.error('Error changing the CLT landing direction:', error);
+            toast.error("An error occurred changing CLT landing direction.");
         }).finally(() => {
             setLoading(false);
         })

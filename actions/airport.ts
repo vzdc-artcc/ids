@@ -6,7 +6,7 @@ import {requireSession, requireStaff} from "@/lib/session";
 import {revalidatePath} from "next/cache";
 import {after} from "next/server";
 import {GridFilterItem, GridPaginationModel, GridSortModel} from "@mui/x-data-grid";
-import {AirportRunway, Prisma} from "@/generated/prisma/client";
+import {Prisma} from "@/generated/prisma/client";
 import {log} from "@/actions/log";
 import {OrderItem} from "@/components/Admin/Order/OrderList";
 
@@ -62,18 +62,17 @@ export const updateFlow = async (icao: string, criteria: {
         return {errors: result.error.issues};
     }
 
-    const runways: AirportRunway[] = [];
-
-    for (const [runwayId, runway] of Object.entries(result.data.runways)) {
-        const savedRunway = await prisma.airportRunway.update({
+    // All or none, so that two changes at the same time can't leave a mix of both. Always in the same order as the vATIS
+    // update, so that they wait for each other instead of ending in a deadlock.
+    const runways = await prisma.$transaction(Object.entries(result.data.runways)
+        .sort(([a], [b]) => a < b ? -1 : 1)
+        .map(([runwayId, runway]) => prisma.airportRunway.update({
             where: {id: runwayId},
             data: {
                 inUseDepartureTypes: {set: runway.inUseDepartureTypes},
                 inUseApproachTypes: {set: runway.inUseApproachTypes},
             },
-        });
-        runways.push(savedRunway);
-    }
+        })));
 
     await log("UPDATE", "FRONTEND_ARP_SET", `Changed flow for ${icao}`);
 

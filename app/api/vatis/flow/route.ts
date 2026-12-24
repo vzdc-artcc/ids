@@ -63,7 +63,9 @@ export async function POST(req: NextRequest) {
     });
 
     // Runways that are not part of the preset are not in use. The pages replace their flow with this list, so it has every runway.
-    const runways = await prisma.$transaction(airportRunways.map(({id}) => {
+    // Sorted like in updateFlow, so that two updates at the same time can't end in a deadlock.
+    const runwayIds = airportRunways.map(({id}) => id).sort();
+    const runways = await prisma.$transaction(runwayIds.map((id) => {
         const presetRunway = flowPreset.runways.find(({runwayId}) => runwayId === id);
         return prisma.airportRunway.update({
             where: {id},
