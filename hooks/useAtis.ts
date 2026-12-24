@@ -1,24 +1,13 @@
 'use client';
-import {useState} from "react";
-import {AtisUpdate} from "@/types";
-import {AtisType, PushedAtis, resolveAtis} from "@/lib/vatsim";
-import {useVatsimFeed} from "@/components/Providers/RealtimeProvider";
-import {useSocketEvent} from "@/hooks/useSocketEvent";
+import {resolveAtis} from "@/lib/vatsim";
+import {useAtisState} from "@/components/Providers/RealtimeProvider";
 
 /** The current ATIS of an airport, from vATIS when it is integrated and from the VATSIM data feed otherwise. */
 export function useAtis(icao: string) {
-    const feed = useVatsimFeed();
-    const [pushed, setPushed] = useState<Partial<Record<AtisType, PushedAtis>>>({});
-
-    useSocketEvent(`${icao}-atis`, (atis: AtisUpdate) => {
-        setPushed((prev) => ({
-            ...prev,
-            [atis.atisType]: {atis, receivedDuring: feed?.general.update_timestamp},
-        }));
-    });
+    const state = useAtisState();
 
     return {
-        ...resolveAtis(icao, feed, pushed),
-        loaded: !!feed,
+        ...resolveAtis(icao, state),
+        loaded: !!state.feed,
     };
 }
