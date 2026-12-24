@@ -2,12 +2,17 @@
 import {revalidatePath} from "next/cache";
 import {log} from "@/actions/log";
 import prisma from "@/lib/prisma";
+import {requireSession, requireStaff} from "@/lib/session";
 
 export const fetchAllFacilities = async () => {
+    await requireSession();
+
     return prisma.facility.findMany();
 }
 
 export const getSopLink = async (id: string) => {
+    await requireSession();
+
     const facility = await prisma.facility.findUnique({
         where: {
             id,
@@ -22,6 +27,7 @@ export const getSopLink = async (id: string) => {
 }
 
 export const deleteFacility = async (id: string) => {
+    await requireStaff();
 
     try {
         const f = await prisma.facility.delete({

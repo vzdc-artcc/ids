@@ -1,8 +1,14 @@
 import prisma from "@/lib/prisma";
 import {log} from "@/actions/log";
 import JSZip from "jszip";
+import {getIsStaff, getSession} from "@/lib/session";
 
 export async function GET() {
+
+    const session = await getSession();
+    if (!session || !await getIsStaff(session.user.cid)) {
+        return Response.json({error: 'unauthorized'}, {status: 401});
+    }
 
     const zip = new JSZip();
 

@@ -7,9 +7,9 @@ import {requireSession} from "@/lib/session";
 import {publicUserSelect} from "@/lib/publicUser";
 import {getFlight, isOisEnabled, OisPeek, peekOisRelease, roundUpToMinute} from "@/lib/ois";
 import {
-    autoRelease,
     autoWhere,
     clearHoldsOf,
+    createRelease,
     NewTimeResult,
     requestNewOisTime,
     returnToOis,
@@ -124,21 +124,19 @@ export const createReleaseRequest = async (facility: string, formData: FormData)
         };
     }
 
-    const request = await prisma.releaseRequest.create({
-        data: {
-            callsign: result.data.callsign,
-            origin: toIdsAirport(result.data.origin),
-            destination: toIdsAirport(destination),
-            aircraftType: result.data?.aircraftType,
-            freeText: result.data?.freeText,
-            initFacility: facility.toUpperCase(),
-            initState: result.data.initState,
-            startedById: session.user.id,
-        },
+    // Most flights get their time from OIS right away. The others wait for the TMU, as before.
+    const request = await createRelease({
+        callsign: result.data.callsign,
+        origin: toIdsAirport(result.data.origin),
+        destination: toIdsAirport(destination),
+        aircraftType: result.data?.aircraftType,
+        freeText: result.data?.freeText,
+        initFacility: facility.toUpperCase(),
+        initState: result.data.initState,
+        startedById: session.user.id,
     });
 
-    // Most flights get their time from OIS right away. The others wait for the TMU, as before.
-    return { request: await autoRelease(request) };
+    return { request };
 }
 
 /** The destination the pilot filed, or undefined when OIS is off or doesn't know the flight. */

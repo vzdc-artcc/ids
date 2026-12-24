@@ -2,14 +2,17 @@
 
 import {z} from "zod";
 import prisma from "@/lib/prisma";
+import {requireSession, requireStaff} from "@/lib/session";
 import {revalidatePath} from "next/cache";
 import {after} from "next/server";
 import {GridFilterItem, GridPaginationModel, GridSortModel} from "@mui/x-data-grid";
-import {AirportRunway, Prisma} from "@/generated/prisma/client";
+import {Prisma} from "@/generated/prisma/client";
 import {log} from "@/actions/log";
 import {OrderItem} from "@/components/Admin/Order/OrderList";
 
 export const fetchAllAirports = async () => {
+    await requireSession();
+
     return prisma.airport.findMany({
         orderBy: {
             icao: 'asc',
@@ -21,6 +24,7 @@ export const fetchAllAirports = async () => {
 }
 
 export const updateVatisFlag = async (icao: string, flag: boolean) => {
+    await requireSession();
 
     await prisma.airport.update({
         where: {
@@ -39,6 +43,8 @@ export const updateVatisFlag = async (icao: string, flag: boolean) => {
 export const updateFlow = async (icao: string, criteria: {
     [key: string]: { inUseDepartureTypes: string[], inUseApproachTypes: string[] }
 }) => {
+    await requireSession();
+
     const airportZ = z.object({
         id: z.string(),
         runways: z.record(z.string(), z.object({
@@ -56,18 +62,17 @@ export const updateFlow = async (icao: string, criteria: {
         return {errors: result.error.issues};
     }
 
-    const runways: AirportRunway[] = [];
-
-    for (const [runwayId, runway] of Object.entries(result.data.runways)) {
-        const savedRunway = await prisma.airportRunway.update({
+    // All or none, so that two changes at the same time can't leave a mix of both. Always in the same order as the vATIS
+    // update, so that they wait for each other instead of ending in a deadlock.
+    const runways = await prisma.$transaction(Object.entries(result.data.runways)
+        .sort(([a], [b]) => a < b ? -1 : 1)
+        .map(([runwayId, runway]) => prisma.airportRunway.update({
             where: {id: runwayId},
             data: {
                 inUseDepartureTypes: {set: runway.inUseDepartureTypes},
                 inUseApproachTypes: {set: runway.inUseApproachTypes},
             },
-        });
-        runways.push(savedRunway);
-    }
+        })));
 
     await log("UPDATE", "FRONTEND_ARP_SET", `Changed flow for ${icao}`);
 
@@ -77,6 +82,8 @@ export const updateFlow = async (icao: string, criteria: {
 }
 
 export const updateLocalSplit = async (airportId: string, localSplit: string[]) => {
+    await requireSession();
+
     const airport = await prisma.airport.update({
         where: {id: airportId},
         data: {
@@ -92,6 +99,8 @@ export const updateLocalSplit = async (airportId: string, localSplit: string[]) 
 }
 
 export const fetchAirports = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
+    await requireStaff();
+
     const orderBy: Prisma.AirportOrderByWithRelationInput = {};
     if (sort.length > 0) {
         const sortField = sort[0].field as keyof Prisma.AirportOrderByWithRelationInput;
@@ -149,6 +158,8 @@ const getWhere = (filter?: GridFilterItem): Prisma.AirportWhereInput => {
 };
 
 export const createOrUpdateAirport = async (formData: FormData) => {
+    await requireStaff();
+
     const airportZ = z.object({
         id: z.string().optional(),
         isHidden: z.boolean().optional(),
@@ -302,6 +313,7 @@ export const createOrUpdateAirport = async (formData: FormData) => {
 }
 
 export const updateAirportOrder = async (items: OrderItem[]) => {
+    await requireStaff();
 
     for (const item of items) {
         await prisma.airport.update({

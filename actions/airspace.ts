@@ -1,6 +1,7 @@
 'use server';
 
 import prisma from "@/lib/prisma";
+import {requireSession, requireStaff} from "@/lib/session";
 import {GridFilterItem, GridPaginationModel, GridSortModel} from "@mui/x-data-grid";
 import {Prisma} from "@/generated/prisma/client";
 import {z} from "zod";
@@ -13,6 +14,8 @@ const ALLOWED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/gif'];
 const ut = new UTApi();
 
 export const fetchAllAirspaceDiagrams = async () => {
+    await requireSession();
+
     return prisma.airspaceDiagram.findMany({
         include: {
             airport: true,
@@ -26,6 +29,8 @@ export const fetchAllAirspaceDiagrams = async () => {
 }
 
 export const fetchAirspaceDiagrams = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
+    await requireStaff();
+
     const orderBy: Prisma.AirspaceDiagramOrderByWithRelationInput = {};
     if (sort.length > 0) {
         const sortField = sort[0].field as keyof Prisma.AirspaceDiagramOrderByWithRelationInput;
@@ -91,6 +96,8 @@ const getWhere = (filter?: GridFilterItem): Prisma.AirspaceDiagramWhereInput => 
 }
 
 export const createOrUpdateAirspaceDiagram = async (formData: FormData) => {
+    await requireStaff();
+
     const airspaceDiagramZ = z.object({
         id: z.string().optional(),
         name: z.string(),
@@ -192,6 +199,8 @@ export const createOrUpdateAirspaceDiagram = async (formData: FormData) => {
 }
 
 export const deleteAirspaceDiagram = async (id: string) => {
+    await requireStaff();
+
     const airspaceDiagram = await prisma.airspaceDiagram.delete({
         where: {
             id,

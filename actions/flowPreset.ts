@@ -5,9 +5,12 @@ import {z} from "zod";
 import {revalidatePath} from "next/cache";
 import {log} from "@/actions/log";
 import prisma from "@/lib/prisma";
+import {requireSession, requireStaff} from "@/lib/session";
 import {FlowPresetAtisType, Prisma} from "@/generated/prisma/client";
 
 export const fetchFlowPresetsForAirport = async (airportId: string) => {
+    await requireSession();
+
     return prisma.flowPreset.findMany({
         where: {
             airportId,
@@ -23,6 +26,8 @@ export const fetchFlowPresetsForAirport = async (airportId: string) => {
 }
 
 export const fetchFlowPresets = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
+    await requireStaff();
+
     const orderBy: Prisma.FlowPresetOrderByWithRelationInput = {};
     if (sort.length > 0) {
         const sortField = sort[0].field as keyof Prisma.FlowPresetOrderByWithRelationInput;
@@ -76,6 +81,8 @@ const getWhere = (filter?: GridFilterItem): Prisma.FlowPresetWhereInput => {
 }
 
 export const createOrUpdateFlowPreset = async (formData: FormData) => {
+    await requireStaff();
+
     const flowPresetZ = z.object({
         id: z.string().optional(),
         presetName: z.string().min(1, "Preset name is required"),
@@ -168,6 +175,8 @@ export const createOrUpdateFlowPreset = async (formData: FormData) => {
 }
 
 export const deleteFlowPreset = async (id: string) => {
+    await requireStaff();
+
     await prisma.flowPreset.delete({
         where: {
             id,

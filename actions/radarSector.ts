@@ -5,8 +5,11 @@ import {z} from "zod";
 import {log} from "@/actions/log";
 import {Prisma, Radar} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import {requireStaff} from "@/lib/session";
 
 export const fetchRadarSectors = async (radar: Radar, pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
+    await requireStaff();
+
     const orderBy: Prisma.RadarSectorOrderByWithRelationInput = {};
     if (sort.length > 0) {
         const sortField = sort[0].field as keyof Prisma.RadarSectorOrderByWithRelationInput;
@@ -92,6 +95,8 @@ const getWhere = (filter?: GridFilterItem): Prisma.RadarSectorWhereInput => {
 }
 
 export const createOrUpdateRadarSector = async (formData: FormData) => {
+    await requireStaff();
+
     const radarSectorZ = z.object({
         id: z.string().optional(),
         radarId: z.string(),
@@ -185,6 +190,8 @@ export const createOrUpdateRadarSector = async (formData: FormData) => {
 }
 
 export const deleteRadarSector = async (id: string) => {
+    await requireStaff();
+
     const radarSector = await prisma.radarSector.delete({
         where: {
             id,

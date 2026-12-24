@@ -65,7 +65,7 @@ export const auth = betterAuth({
                         });
                         const { data } = await response.json();
 
-                        if (!DEV_MODE) {
+                        if (DEV_MODE !== 'true') {
                             const res = await fetch(`https://api.vatusa.net/v2/user/${data.cid}?apikey=${VATUSA_API_KEY}`, {
                                 headers: {
                                     'User-Agent': USER_AGENT,

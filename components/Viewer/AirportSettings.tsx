@@ -99,7 +99,17 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
         }
     };
 
-    const saveFlow = async () => {
+    /** Runs a change, and says so when it was not saved, e.g. because the login expired. */
+    const save = async (change: () => Promise<void>) => {
+        try {
+            await change();
+        } catch (error) {
+            console.error('Error saving airport settings:', error);
+            toast.error('The change was not saved. Try again.');
+        }
+    };
+
+    const saveFlow = () => save(async () => {
         const {runways, errors} = await updateFlow(airport.icao, runwaySettings);
 
         if (errors) {
@@ -110,23 +120,23 @@ function AirportSettingsForm({airport, onSaved}: { airport: AirportWithRunways, 
         toast.success('Flow updated successfully');
         socket.emit(`${airport.facilityId}-flow`, runways);
         onSaved();
-    };
+    });
 
-    const saveLocalSplit = async () => {
+    const saveLocalSplit = () => save(async () => {
         const {airport: updated} = await updateLocalSplit(airport.id, splitLines(localSplit));
 
         toast.success('Local Split updated successfully');
         socket.emit(`${updated.facilityId}-lcl-split`, updated.localSplit);
         onSaved();
-    };
+    });
 
-    const handleVatisChange = async (disabled: boolean) => {
+    const handleVatisChange = (disabled: boolean) => save(async () => {
         await updateVatisFlag(airport.icao, disabled);
 
         toast.success('Changed ATIS mode successfully');
         socket.emit(`${airport.icao}-vatis-integration`, !disabled);
         onSaved();
-    };
+    });
 
     return (
         <>

@@ -1,9 +1,12 @@
 'use server';
 
 import prisma from "@/lib/prisma";
+import {requireSession} from "@/lib/session";
 import {log} from "@/actions/log";
 
 export const toggleCltLandingDirection= async () => {
+    await requireSession();
+
     const airport = await prisma.airport.findUnique({
         where: {
             icao: 'KCLT',
