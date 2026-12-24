@@ -6,9 +6,12 @@ import {log} from "@/actions/log";
 import {OrderItem} from "@/components/Admin/Order/OrderList";
 import {revalidatePath} from "next/cache";
 import prisma from "@/lib/prisma";
+import {requireStaff} from "@/lib/session";
 import {Prisma} from "@/generated/prisma/client";
 
 export const fetchRadars = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem) => {
+    await requireStaff();
+
     const orderBy: Prisma.RadarOrderByWithRelationInput = {};
     if (sort.length > 0) {
         const sortField = sort[0].field as keyof Prisma.RadarOrderByWithRelationInput;
@@ -98,6 +101,8 @@ const getWhere = (filter?: GridFilterItem): Prisma.RadarWhereInput => {
 }
 
 export const createOrUpdateRadar = async (formData: FormData) => {
+    await requireStaff();
+
     const radarZ = z.object({
         id: z.string().optional(),
         isHidden: z.boolean().optional(),
@@ -179,6 +184,7 @@ export const createOrUpdateRadar = async (formData: FormData) => {
 }
 
 export const updateRadarOrder = async (items: OrderItem[]) => {
+    await requireStaff();
 
     for (const item of items) {
         await prisma.radar.update({

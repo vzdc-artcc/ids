@@ -3,7 +3,7 @@
 import {GridFilterItem, GridPaginationModel, GridSortModel} from "@mui/x-data-grid";
 import {LogModel, LogType, Prisma} from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import {getSession} from "@/lib/session";
+import {getSession, requireStaff} from "@/lib/session";
 
 export const log = async (type: LogType, model: LogModel, message: string) => {
 
@@ -27,6 +27,8 @@ export const log = async (type: LogType, model: LogModel, message: string) => {
 }
 
 export const fetchLogs = async (pagination: GridPaginationModel, sort: GridSortModel, filter?: GridFilterItem, onlyModels?: LogModel[]) => {
+    await requireStaff();
+
     const orderBy: Prisma.LogOrderByWithRelationInput = {};
     if (sort.length > 0) {
         orderBy.timestamp = sort[0].sort === 'asc' ? 'asc' : 'desc';

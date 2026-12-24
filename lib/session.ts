@@ -29,3 +29,12 @@ export const getIsStaff = cache(async (cid: string): Promise<boolean> => {
         return false;
     }
 });
+
+/** For server actions of the admin section. Its layout does not protect them. */
+export const requireStaff = async () => {
+    const session = await requireSession();
+    if (!await getIsStaff(session.user.cid)) {
+        throw new Error("Not a staff member");
+    }
+    return session;
+}

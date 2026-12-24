@@ -11,6 +11,7 @@ import {
     RadarSector
 } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import {requireStaff} from "@/lib/session";
 import {log} from "@/actions/log";
 import JSZip from "jszip";
 import {UTApi} from "uploadthing/server";
@@ -32,6 +33,7 @@ export type ConfigFile = {
 const ut = new UTApi();
 
 export const importConfigFile = async (zipFile: Uint8Array) => {
+    await requireStaff();
 
     const zip = new JSZip();
 

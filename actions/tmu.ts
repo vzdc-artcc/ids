@@ -30,6 +30,8 @@ const includeFacilities = {
 const toIds = (ids: string[]) => ids.map((id) => ({id}));
 
 export const fetchSingleTmu = async (facilityId: string) => {
+    await requireSession();
+
     return prisma.tmuNotice.findMany({
         where: {
             broadcastedFacilities: {
@@ -45,6 +47,8 @@ export const fetchSingleTmu = async (facilityId: string) => {
 }
 
 export const fetchTmuNotices = async (): Promise<TmuNoticeWithFacilities[]> => {
+    await requireSession();
+
     return prisma.tmuNotice.findMany({
         orderBy: {
             order: 'asc',
@@ -54,6 +58,8 @@ export const fetchTmuNotices = async (): Promise<TmuNoticeWithFacilities[]> => {
 }
 
 export const fetchNoticeFacilities = async (): Promise<NoticeFacility[]> => {
+    await requireSession();
+
     const facilities = await prisma.facility.findMany({
         select: {
             id: true,
