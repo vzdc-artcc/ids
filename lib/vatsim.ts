@@ -5,12 +5,18 @@ const VATIS_FRESH_MS = 10 * 60 * 1000;
 // How long the feed may miss an ATIS that vATIS pushed. The feed is up to half a minute old when it arrives, so the first
 // ones after a push do not have the ATIS yet.
 const FEED_CATCH_UP_MS = 90 * 1000;
+// How long the feed may still list an ATIS that vATIS closed. Not longer, because vATIS also says so when a controller fails
+// to connect an ATIS that another one has online.
+const FEED_CLOSE_MS = 60 * 1000;
 
 const ATIS_TYPES = ['combined', 'departure', 'arrival'] as const;
 
 export type AtisType = typeof ATIS_TYPES[number];
 
 export type AtisSet = Partial<Record<AtisType, AtisUpdate>>;
+
+/** vATIS sends an update without a letter when an ATIS disconnects. */
+const isClosed = ({atis}: PushedAtis) => !atis.atisLetter;
 
 /** An ATIS received directly from vATIS. Ages are counted in feed timestamps, so the clock of the computer doesn't matter. */
 export type PushedAtis = {
@@ -69,6 +75,8 @@ const compareWithFeed = (entry: PushedAtis, listed: AtisUpdate | undefined, time
     if (!entry.receivedDuring) return {...entry, receivedDuring: timestamp};
 
     const age = new Date(timestamp).getTime() - new Date(entry.receivedDuring).getTime();
+    // Even if this feed doesn't list it, a later one can still be from before it closed.
+    if (isClosed(entry)) return age <= FEED_CLOSE_MS ? entry : undefined;
     if (listed) {
         if (age >= VATIS_FRESH_MS) return undefined;
         const confirmed = entry.confirmed || (age > 0 && !entry.alreadyListed && listed.atisLetter === entry.atis.atisLetter);
@@ -95,14 +103,16 @@ export const applyFeed = ({pushed}: AtisState, feed: VatsimFeed): AtisState => {
 
 /**
  * Combines the VATSIM data feed with what vATIS pushed to us. Pushed data is more detailed and arrives sooner, so it
- * wins until applyFeed drops it.
+ * wins until applyFeed drops it. That includes that an ATIS was closed.
  */
 export const resolveAtis = (icao: string, {feed, pushed}: AtisState): AtisSet => {
     const result: AtisSet = feed ? getFeedAtis(feed, icao) : {};
 
     for (const atisType of ATIS_TYPES) {
         const entry = pushed[icao]?.[atisType];
-        if (entry) result[atisType] = entry.atis;
+        if (!entry) continue;
+        if (isClosed(entry)) delete result[atisType];
+        else result[atisType] = entry.atis;
     }
 
     return result;
