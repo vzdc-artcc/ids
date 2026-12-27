@@ -1,3 +1,4 @@
+import type {PaddingOptions} from "maplibre-gl";
 import type {FeatureCollection, Polygon} from "geojson";
 
 const WORLD = [[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]];
@@ -13,7 +14,7 @@ export const getOutside = (boundary: FeatureCollection<Polygon>): FeatureCollect
 });
 
 /** Where a map starts: the whole boundary, or the Washington area without one (or with an empty one). */
-export const getInitialView = (boundary: FeatureCollection<Polygon> | undefined, padding: number) => {
+export const getInitialView = (boundary: FeatureCollection<Polygon> | undefined, padding: number | PaddingOptions) => {
     const bounds = boundary && getBounds(boundary);
     return bounds
         ? {bounds, fitBoundsOptions: {padding}}
