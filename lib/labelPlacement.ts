@@ -71,27 +71,58 @@ const getCandidates = ({position: [x, y], heading, width, height}: Aircraft) =>
         };
     }));
 
-/** Finds a place for the label of every aircraft. The first aircraft get the best places. */
+const MAX_DISTANCE = DISTANCES[DISTANCES.length - 1];
+
+/** What a label can cover wherever it goes. */
+const getReach = ({position: [x, y], width, height}: Aircraft): Box =>
+    ({x, y, width: 2 * (MAX_DISTANCE + width), height: 2 * (MAX_DISTANCE + height)});
+
+const isTouching = (a: Box, b: Box) =>
+    Math.abs(a.x - b.x) * 2 <= a.width + b.width && Math.abs(a.y - b.y) * 2 <= a.height + b.height;
+
+/**
+ * Finds a place for the label of every aircraft. The first aircraft get the best places.
+ * It tries many places for each, so use `placeSimply` for aircraft that matter less.
+ */
 export const placeLabels = (aircraft: Aircraft[], {boxes, tracks, width, height}: Obstacles): Box[] => {
     const placed: Box[] = [];
+    // Only what is near can matter, and the rest takes too long with much traffic.
+    const reaches = aircraft.map(getReach);
+    const segments = tracks.flatMap((track) => track.slice(1).map((end, i) => {
+        const start = track[i];
+        const box = {
+            x: (start[0] + end[0]) / 2,
+            y: (start[1] + end[1]) / 2,
+            width: Math.abs(end[0] - start[0]),
+            height: Math.abs(end[1] - start[1]),
+        };
+        return {start, end, box};
+    }));
+    const near = reaches.map((reach) => ({
+        boxes: boxes.filter((box) => isTouching(reach, box)),
+        segments: segments.filter(({box}) => isTouching(reach, box)),
+        labels: reaches.flatMap((other, i) => other !== reach && isTouching(reach, other) ? [i] : []),
+    }));
 
-    const getCost = (index: number, box: Box) => {
+    /** Stops at `limit`, as the cost only gets higher. */
+    const getCost = (index: number, box: Box, start: number, limit: number) => {
         const {position} = aircraft[index];
-        let cost = 0;
+        let cost = start;
 
         const inside = getOverlap(box, {x: width / 2, y: height / 2, width, height});
         cost += 20 * (box.width * box.height - inside);
-        for (const other of boxes) cost += 2 * getOverlap(box, other);
-        for (const track of tracks) {
-            for (let i = 1; i < track.length; i++) cost += getLengthInside(track[i - 1], track[i], box);
-        }
-        placed.forEach((other, i) => {
-            if (i === index) return;
+        for (const other of near[index].boxes) cost += 2 * getOverlap(box, other);
+        if (cost >= limit) return cost;
+        for (const {start, end} of near[index].segments) cost += getLengthInside(start, end, box);
+        for (const i of near[index].labels) {
+            const other = placed[i];
+            if (!other) continue;
+            if (cost >= limit) return cost;
             cost += 20 * getOverlap(box, other);
             // Nor may the line between an aircraft and its label go through another label.
             cost += 20 * getLengthInside(position, getNearestPoint(position, box), other);
             cost += 20 * getLengthInside(aircraft[i].position, getNearestPoint(aircraft[i].position, other), box);
-        });
+        }
 
         return cost;
     };
@@ -102,11 +133,27 @@ export const placeLabels = (aircraft: Aircraft[], {boxes, tracks, width, height}
             let best = Infinity;
             let bestBox = options[0].box;
             for (const {box, cost} of options) {
-                const total = cost + getCost(index, box);
+                const total = getCost(index, box, cost, best);
                 if (total < best) [best, bestBox] = [total, box];
             }
             placed[index] = bestBox;
         });
+    }
+
+    return placed;
+}
+
+/** Puts each label right next to its aircraft, on the side with the most space. Fast enough for all traffic. */
+export const placeSimply = (aircraft: Aircraft[], boxes: Box[]): Box[] => {
+    const placed: Box[] = [];
+
+    for (const {position: [x, y], width, height} of aircraft) {
+        const [dx, dy] = [DISTANCES[0] + width / 2, DISTANCES[0] + height / 2];
+        const options = [[x + dx, y], [x - dx, y], [x, y + dy], [x, y - dy]].map(([boxX, boxY]) => {
+            const box = {x: boxX, y: boxY, width, height};
+            return {box, cost: [...boxes, ...placed].reduce((sum, other) => sum + getOverlap(box, other), 0)};
+        });
+        placed.push(options.reduce((best, option) => option.cost < best.cost ? option : best).box);
     }
 
     return placed;
