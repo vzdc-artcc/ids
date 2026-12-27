@@ -125,7 +125,7 @@ export default function ConflictProbingMap({alerts, nonAlerts, boundary, mapOpti
     const pointsToShow = mapOptions.showAlertsOnly ? alertPoints : [...alertPoints, ...nonAlertPoints];
 
     return (
-        <Box sx={{position: 'absolute', width: '100%', left: 0, height: '60vh',}}>
+        <Box onPointerLeave={() => onFocus(undefined)} sx={{position: 'absolute', width: '100%', left: 0, height: '60vh',}}>
             {showMap && <Map
                     style={{width: '100%', height: '100%'}}
                     mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json"

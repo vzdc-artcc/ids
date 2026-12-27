@@ -47,7 +47,8 @@ export default function ConflictMinimap() {
     const active = pairs.filter(({acknowledged}) => !acknowledged);
 
     return (
-        <Box sx={{
+        // An aircraft or row that disappears under the pointer doesn't get its own event.
+        <Box onPointerLeave={() => setFocus(undefined)} sx={{
             position: 'relative',
             height: '100%',
             overflow: 'hidden',

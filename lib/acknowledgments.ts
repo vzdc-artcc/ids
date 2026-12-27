@@ -1,5 +1,5 @@
 import type {ConflictPair} from "@/lib/conflicts";
-import {getTimeToConflict, isMaybe} from "@/lib/conflicts";
+import {getPairText, getTimeToConflict, isMaybe} from "@/lib/conflicts";
 import type {ConflictAlert} from "@/types/conflict-probing";
 
 /** Shown again if it will happen this much earlier than when it was acknowledged. */
@@ -41,6 +41,18 @@ const isLost = (pair: ConflictPair) => pair.conflict_level === 'RED' && getTimeT
 /** A loss of separation, or one that is near and firm, must never be hidden. */
 export const canAcknowledge = (pair: ConflictPair) =>
     !isLost(pair) && !(pair.conflict_level === 'RED' && !isMaybe(pair) && isNear(pair));
+
+/** Checks the conflict too, as what is stored can be from newer data. */
+export const isAcknowledged = (acknowledgments: Acknowledgments, pair: ConflictPair) => {
+    const acknowledgment = acknowledgments[pair.key];
+    return acknowledgment !== undefined && !acknowledgment.change && canAcknowledge(pair);
+}
+
+export const getAcknowledgeText = (pair: ConflictPair) => [
+    getPairText(pair),
+    pair.change && `Shown again: ${pair.change}`,
+    canAcknowledge(pair) && 'Click to hide until it changes',
+].filter(Boolean).join('. ');
 
 const getVertical = ({vertical_speed}: ConflictAlert, previous = 0) => {
     if (Math.abs(vertical_speed) <= LEVEL_FPM) return 0;

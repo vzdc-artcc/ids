@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {acknowledge, canAcknowledge, updateAcknowledgments} from "@/lib/acknowledgments";
+import {acknowledge, canAcknowledge, getAcknowledgeText, isAcknowledged, updateAcknowledgments} from "@/lib/acknowledgments";
 import type {Acknowledgments} from "@/lib/acknowledgments";
 import {getConflictPairs} from "@/lib/conflicts";
 import type {ConflictPair} from "@/lib/conflicts";
@@ -47,6 +47,16 @@ test('a conflict that is happening, or firm, red and near, cannot be hidden', ()
     assert.equal(can({conflict_level: 'RED', conflict_time_minutes_ahead: 3}), true);
     assert.equal(can({conflict_level: 'RED', conflict_time_minutes_ahead: 2.9, confidence: 'MAYBE'}), true);
     assert.equal(can({conflict_time_minutes_ahead: 0}), true);
+});
+
+test('one that cannot be hidden is shown, whatever is stored', () => {
+    const lost = getPair({conflict_level: 'RED', conflict_time_minutes_ahead: 0});
+    // Stored by a map with newer data, or before the clock of the service went back.
+    const stored = updateAcknowledgments({[lost.key]: acknowledge(getPair(), START + 10 * MINUTE)}, [lost], START);
+    assert.equal(isAcknowledged(stored, lost), false);
+    assert.equal(isAcknowledged(stored, getPair()), true);
+    assert.ok(!getAcknowledgeText(lost).includes('Click to hide'));
+    assert.ok(getAcknowledgeText(getPair()).includes('Click to hide'));
 });
 
 test('it stays hidden while nothing important changes', () => {

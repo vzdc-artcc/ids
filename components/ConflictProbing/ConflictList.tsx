@@ -4,9 +4,8 @@ import ChangedMark from "@/components/ConflictProbing/ChangedMark";
 import ConflictPicture from "@/components/ConflictProbing/ConflictPicture";
 import StarRestriction from "@/components/ConflictProbing/StarRestriction";
 import type {SetFocus} from "@/hooks/useConflictFocus";
-import {canAcknowledge} from "@/lib/acknowledgments";
+import {canAcknowledge, getAcknowledgeText} from "@/lib/acknowledgments";
 import {
-    getAcknowledgeText,
     getAltitudeText,
     getConflictColor,
     getConflictGroups,
@@ -44,7 +43,8 @@ export default function ConflictList({pairs, onToggle, focused = [], onFocus, sm
                              color: OTHER_COLOR,
                          }}>{hub.callsign} {getAltitudeText(hub)}</Box>}
             {group.map((pair) => (
-                <Box key={pair.key} {...getFocusProps([pair])} sx={{bgcolor: focused.includes(pair) ? '#ffffff1a' : undefined,}}>
+                <Box key={pair.key} {...getFocusProps([pair])} title={getAcknowledgeText(pair)}
+                     sx={{bgcolor: focused.includes(pair) ? '#ffffff1a' : undefined,}}>
                     <Row pair={pair} hub={hub?.callsign} small={small} onClick={() => {
                         // It moves away from the pointer.
                         onFocus(undefined);
@@ -62,7 +62,7 @@ function Row({pair, hub, small, onClick}: { pair: ConflictPair, hub?: string, sm
     const size = small ? {width: 78, height: hub ? 18 : 24, fontSize: 9} : {width: 230, height: hub ? 24 : 32, fontSize: 11};
 
     return (
-        <ButtonBase disabled={!canAcknowledge(pair)} onClick={onClick} title={getAcknowledgeText(pair)}
+        <ButtonBase disabled={!canAcknowledge(pair)} onClick={onClick}
                     sx={{display: 'flex', justifyContent: 'flex-start', width: '100%', py: hub ? '2px' : small ? '3px' : '4px',}}>
             <ConflictPicture pair={pair} hub={hub} showAltitudes={!small} {...size}/>
             <Box sx={{flexGrow: 1, pr: small ? '3px' : 1, textAlign: 'right', color, lineHeight: 1.1,}}>

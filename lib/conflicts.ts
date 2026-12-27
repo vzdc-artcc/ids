@@ -217,5 +217,3 @@ export const getAircraftInConflict = (pairs: ConflictPair[]) => {
 export const getPairText = (pair: ConflictPair) =>
     [pair.callsigns.join(' / '), getConfidenceText(pair)].filter(Boolean).join(': ');
 
-export const getAcknowledgeText = (pair: ConflictPair) =>
-    [getPairText(pair), pair.change && `Shown again: ${pair.change}`, 'Click to hide until it changes'].filter(Boolean).join('. ');

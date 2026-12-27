@@ -22,7 +22,8 @@ export default function AlertsWindow({alerts, nonAlerts, pairs, onToggle, focuse
     const starDescents = nonAlerts.filter(({star_descent}) => star_descent);
 
     return (
-        <Card sx={{height: '100%'}}>
+        // A row that disappears under the pointer doesn't get its own event.
+        <Card sx={{height: '100%'}} onPointerLeave={() => onFocus(undefined)}>
             <CardContent>
                 <Typography variant="h6" gutterBottom>{alerts.length ? 'Conflicts' : 'No conflicts'}</Typography>
                 <Box sx={{maxWidth: 420,}}>

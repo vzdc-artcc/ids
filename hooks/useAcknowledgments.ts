@@ -1,6 +1,6 @@
 import {useEffect, useMemo} from "react";
 import {useLocalStorage} from "@/hooks/useLocalStorage";
-import {acknowledge, canAcknowledge, updateAcknowledgments} from "@/lib/acknowledgments";
+import {acknowledge, canAcknowledge, isAcknowledged, updateAcknowledgments} from "@/lib/acknowledgments";
 import type {Acknowledgments} from "@/lib/acknowledgments";
 import {getConflictPairs, getPairKey} from "@/lib/conflicts";
 import type {ConflictPair} from "@/lib/conflicts";
@@ -30,14 +30,13 @@ export function useAcknowledgments(alerts: ConflictAlert[] | undefined, now: num
     }, [current, before, setStored]);
 
     // Again, to sort the acknowledged ones last.
-    const pairs = useMemo(() => getConflictPairs((alerts ?? []).map((alert) => {
-        const acknowledgment = current[getPairKey(alert)];
-        return {
-            ...alert,
-            acknowledged: acknowledgment !== undefined && !acknowledgment.change,
-            change: acknowledgment?.change,
-        };
-    })), [alerts, current]);
+    const pairs = useMemo(() => {
+        const hidden = new Set(all.filter((pair) => isAcknowledged(current, pair)).map(({key}) => key));
+        return getConflictPairs((alerts ?? []).map((alert) => {
+            const key = getPairKey(alert);
+            return {...alert, acknowledged: hidden.has(key), change: current[key]?.change};
+        }));
+    }, [alerts, all, current]);
 
     const toggle = (pair: ConflictPair) => {
         const rest = Object.fromEntries(Object.entries(current).filter(([key]) => key !== pair.key));

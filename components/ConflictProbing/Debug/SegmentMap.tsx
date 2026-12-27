@@ -61,6 +61,13 @@ export default function SegmentMap({boundary, explanation, segments, others, hov
         <Box sx={{height: '58vh', minHeight: 360}}>
             {showMap && <Map mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json"
                              initialViewState={getInitialView(boundary, 24)} style={{width: '100%', height: '100%'}}
+                             // The labels are placed for a map with north up.
+                             dragRotate={false}
+                             touchPitch={false}
+                             onLoad={({target}) => {
+                                 target.touchZoomRotate.disableRotation();
+                                 target.keyboard.disableRotation();
+                             }}
                              interactiveLayerIds={['segments']}
                              onMouseMove={({features}) => onHover(features?.[0]?.properties.index)}
                              onMouseLeave={() => onHover(undefined)}>
