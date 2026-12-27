@@ -8,7 +8,7 @@ Live at ids.vzdc.org.
 
 - Next.js 16 (App Router), React 19, MUI 7, Prisma 7 on PostgreSQL, better-auth with VATSIM login, socket.io client, MapLibre.
 - `npm run dev` serves on port 3001. `npm run build` runs `prisma generate` and then `next build`. `npm run lint` runs ESLint.
-- There are no unit tests. Before you commit, run `npx tsc --noEmit`, `npm run lint`, and `npm run build`.
+- `npm test` runs the unit tests in `tests`, which only cover hiding conflicts. Before you commit, also run `npx tsc --noEmit`, `npm run lint`, and `npm run build`.
 - Database migrations are in `prisma/migrations`. Name new ones like the existing ones, `YYYYMMDDHHMMSS_description`.
 
 ## Layout

@@ -34,16 +34,25 @@ const request = async (endpoint: string | undefined, name: string) => {
     return await res.json();
 }
 
+// The service updates every 15 seconds while someone asks for it.
+const OLD_MS = 90 * 1000;
+
 // Every enroute tab polls this data, which has the route and predictions of every aircraft.
-const getData = shareRequest<ConflictProbingResponse>(() => request(CONFLICT_PROBING_DATA_ENDPOINT, 'data'), 2 * 1000);
+const getData = shareRequest<ConflictProbingResponse>(async () => {
+    const data = await request(CONFLICT_PROBING_DATA_ENDPOINT, 'data');
+    // It only has a status while the service starts.
+    if (!Array.isArray(data?.alerts)) throw new Error('Conflict probing has no data yet');
+
+    return {...data, isOld: Date.now() - data.timestamp * 1000 > OLD_MS};
+}, 2 * 1000);
 
 export const fetchConflictProbingData = async (): Promise<ConflictProbingResponse> => getData();
 
 /** Only what the minimap shows. */
-export const fetchConflictAlerts = async (): Promise<{ alerts: ConflictAlert[], timestamp: number }> => {
-    const {alerts, timestamp} = await getData();
+export const fetchConflictAlerts = async (): Promise<{ alerts: ConflictAlert[], timestamp: number, isOld: boolean }> => {
+    const {alerts, timestamp, isOld} = await getData();
 
-    return {alerts: toConflictAlerts(alerts), timestamp};
+    return {alerts: toConflictAlerts(alerts), timestamp, isOld};
 }
 
 export const fetchConflictProbingConfig = async (): Promise<ConflictProbingConfigResponse> =>

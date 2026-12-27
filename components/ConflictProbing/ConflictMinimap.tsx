@@ -41,7 +41,8 @@ export default function ConflictMinimap() {
     const [resets, setResets] = useState(0);
 
     // Old positions are worse than none.
-    const {pairs, toggle} = useAcknowledgments(failed ? undefined : data?.alerts, (data?.timestamp ?? 0) * 1000);
+    const problem = failed ? 'CONFLICTS UNAVAILABLE' : data?.isOld ? 'CONFLICTS OUT OF DATE' : undefined;
+    const {pairs, toggle} = useAcknowledgments(problem ? undefined : data?.alerts, (data?.timestamp ?? 0) * 1000);
     const {focused, setFocus} = useConflictFocus(pairs);
     const active = pairs.filter(({acknowledged}) => !acknowledged);
 
@@ -102,10 +103,10 @@ export default function ConflictMinimap() {
                 ))}
                 <ConflictLabels pairs={focused ?? pairs} sideWidth={SIDE_WIDTH}/>
             </Map>}
-            {(failed || (data && pairs.length === 0)) && <Typography
-                variant="subtitle2" color={failed ? 'orange' : undefined}
+            {(problem || (data && pairs.length === 0)) && <Typography
+                variant="subtitle2" color={problem ? 'orange' : undefined}
                 sx={{fontSize: 12, position: 'absolute', top: 2, left: 6, pointerEvents: 'none',}}>
-                {failed ? 'CONFLICTS UNAVAILABLE' : 'NO CONFLICTS'}
+                {problem ?? 'NO CONFLICTS'}
             </Typography>}
             <Box sx={{
                 position: 'absolute',

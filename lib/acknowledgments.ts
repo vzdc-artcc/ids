@@ -9,7 +9,7 @@ const NEAR_MINUTES = 3;
 /** Missing for longer than this makes it a new conflict. */
 const MISSING_MS = 60 * 1000;
 /** Forgotten without an update for this long, e.g. because the browser was closed. */
-const UNSEEN_MS = 10 * 60 * 1000;
+const UNSEEN_MS = 3 * 60 * 1000;
 const SEEN_STEP_MS = 60 * 1000;
 // Two limits, so that a level aircraft doesn't seem to climb or descend.
 const LEVEL_FPM = 150;
@@ -23,8 +23,9 @@ export type Acknowledgment = {
     red: boolean;
     near: boolean;
     conflictAt: number;
-    acknowledgedAt: number;
     seenAt: number;
+    /** The time of the data that last changed this. */
+    updatedAt: number;
     missingSince?: number;
     aircraft: Record<string, AircraftState>;
     /** Why it is shown again. */
@@ -34,9 +35,12 @@ export type Acknowledgment = {
 /** By the key of the conflict. */
 export type Acknowledgments = Record<string, Acknowledgment>;
 
-/** A loss of separation must never be hidden. */
+const isNear = (pair: ConflictPair) => pair.conflict_time_minutes_ahead < NEAR_MINUTES;
+const isLost = (pair: ConflictPair) => pair.conflict_level === 'RED' && getTimeToConflict(pair) === 'NOW';
+
+/** A loss of separation, or one that is near and firm, must never be hidden. */
 export const canAcknowledge = (pair: ConflictPair) =>
-    pair.conflict_level !== 'RED' || getTimeToConflict(pair) !== 'NOW';
+    !isLost(pair) && !(pair.conflict_level === 'RED' && !isMaybe(pair) && isNear(pair));
 
 const getVertical = ({vertical_speed}: ConflictAlert, previous = 0) => {
     if (Math.abs(vertical_speed) <= LEVEL_FPM) return 0;
@@ -55,19 +59,19 @@ const getConflictTime = (pair: ConflictPair, now: number) => now + pair.conflict
 export const acknowledge = (pair: ConflictPair, now: number): Acknowledgment => ({
     maybe: isMaybe(pair),
     red: pair.conflict_level === 'RED',
-    near: pair.conflict_time_minutes_ahead < NEAR_MINUTES,
+    near: isNear(pair),
     conflictAt: getConflictTime(pair, now),
-    acknowledgedAt: now,
     seenAt: now,
+    updatedAt: now,
     aircraft: getAircraft(pair),
 });
 
 /** What changed since it was acknowledged, if it matters. */
 const getChange = (pair: ConflictPair, before: Acknowledgment, aircraft: Acknowledgment['aircraft'], now: number) => {
-    if (!canAcknowledge(pair)) return 'separation lost';
+    if (isLost(pair)) return 'separation lost';
     if (before.maybe && !isMaybe(pair)) return 'no longer a maybe';
     if (!before.red && pair.conflict_level === 'RED') return 'now red';
-    if (!before.near && pair.conflict_time_minutes_ahead < NEAR_MINUTES) return `under ${NEAR_MINUTES} min`;
+    if ((!before.near && isNear(pair)) || !canAcknowledge(pair)) return `under ${NEAR_MINUTES} min`;
     if (getConflictTime(pair, now) < before.conflictAt - EARLIER_MS) return 'earlier than before';
 
     for (const [callsign, state] of Object.entries(aircraft)) {
@@ -87,8 +91,8 @@ export const updateAcknowledgments = (acknowledgments: Acknowledgments, pairs: C
     let isChanged = false;
 
     const entries = Object.entries(acknowledgments).flatMap(([key, before]): [string, Acknowledgment][] => {
-        // Another tab can be an update ahead.
-        if (now <= before.acknowledgedAt) return [[key, before]];
+        // The other map, or another tab, can be an update ahead. Without this, they would undo each other's changes forever.
+        if (now <= before.updatedAt) return [[key, before]];
 
         const pair = byKey.get(key);
         const isOver = before.missingSince !== undefined && now - before.missingSince > MISSING_MS;
@@ -99,7 +103,7 @@ export const updateAcknowledgments = (acknowledgments: Acknowledgments, pairs: C
         if (!pair) {
             if (before.missingSince !== undefined) return [[key, before]];
             isChanged = true;
-            return [[key, {...before, missingSince: now}]];
+            return [[key, {...before, missingSince: now, updatedAt: now}]];
         }
 
         const aircraft = getAircraft(pair, before.aircraft);
@@ -112,7 +116,7 @@ export const updateAcknowledgments = (acknowledgments: Acknowledgments, pairs: C
         };
         if (JSON.stringify(after) === JSON.stringify(before)) return [[key, before]];
         isChanged = true;
-        return [[key, after]];
+        return [[key, {...after, updatedAt: now}]];
     });
 
     return isChanged ? Object.fromEntries(entries) : acknowledgments;

@@ -13,7 +13,7 @@ import type {ConflictExplanation} from "@/types/conflict-probing";
 
 /** Why an aircraft is predicted where it is, and why it has an alert or not. */
 export default function DebugWindow() {
-    const callsign = useSearchParams().get('callsign');
+    const callsign = useSearchParams().get('callsign')?.trim() || null;
     const router = useRouter();
     const {boundary, settled} = useConflictProbingBoundary();
     const {data: callsigns} = useServerQuery('conflict-debug-callsigns', fetchExplainedCallsigns, {interval: 15 * 1000});

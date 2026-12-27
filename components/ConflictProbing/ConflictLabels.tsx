@@ -3,7 +3,7 @@ import React from 'react';
 import {Marker} from "react-map-gl/maplibre";
 import {Box} from "@mui/material";
 import {getAircraftInConflict, TRAFFIC_COLOR} from "@/lib/conflicts";
-import {getNearestPoint, placeLabels} from "@/lib/labelPlacement";
+import {getNearestPoint, placeLabels, placeSimply} from "@/lib/labelPlacement";
 import {useMapProjection} from "@/hooks/useMapProjection";
 import {getAircraftColor} from "@/components/ConflictProbing/ConflictPicture";
 import type {ConflictPair} from "@/lib/conflicts";
@@ -18,6 +18,8 @@ const DETAIL_CHARACTER_WIDTH = 6.4;
 const DETAIL_COLOR = '#b0bec5';
 const ICON_SIZE = 14;
 const ATTRIBUTION_HEIGHT = 14;
+// With more, finding the best places for all would block the page.
+const MAX_BEST_PLACES = 50;
 
 /** Callsigns and details, placed so that they cover neither each other nor the conflicts. */
 export default function ConflictLabels({pairs, others = [], details, sideWidth}: {
@@ -36,8 +38,9 @@ export default function ConflictLabels({pairs, others = [], details, sideWidth}:
     const {width, height, toPixels} = projection;
 
     // The most urgent ones get the best places.
+    const inConflict = getAircraftInConflict(pairs);
     const labels = [
-        ...getAircraftInConflict(pairs).map(({aircraft, pair}) => ({aircraft, color: getAircraftColor(pair, aircraft)})),
+        ...inConflict.map(({aircraft, pair}) => ({aircraft, color: getAircraftColor(pair, aircraft)})),
         ...others.map((aircraft) => ({aircraft, color: TRAFFIC_COLOR})),
     ]
         .map(({aircraft: ac, color}) => {
@@ -54,20 +57,22 @@ export default function ConflictLabels({pairs, others = [], details, sideWidth}:
                 height: LINE_HEIGHT * (1 + lines.length),
             };
         });
-    const icons = [
+    const iconBoxes = [
         ...labels.map(({coordinates}) => coordinates),
         ...pairs.flatMap(({point}) => point ? [point] : []),
-    ].map(toPixels);
-    const boxes = placeLabels(labels, {
+    ].map(toPixels).map(([x, y]) => ({x, y, width: ICON_SIZE, height: ICON_SIZE}));
+    const bestPlaces = labels.length <= MAX_BEST_PLACES ? labels.length : inConflict.length;
+    const bestBoxes = placeLabels(labels.slice(0, bestPlaces), {
         width,
         height,
         tracks: pairs.flatMap(({aircraft}) => aircraft.map(({track}) => track.map(toPixels))),
         boxes: [
-            ...icons.map(([x, y]) => ({x, y, width: ICON_SIZE, height: ICON_SIZE})),
+            ...iconBoxes,
             {x: width - sideWidth / 2, y: height / 2, width: sideWidth, height},
             {x: width / 2, y: height - ATTRIBUTION_HEIGHT / 2, width, height: ATTRIBUTION_HEIGHT},
         ],
     });
+    const boxes = [...bestBoxes, ...placeSimply(labels.slice(bestPlaces), [...iconBoxes, ...bestBoxes])];
 
     return labels.map(({key, coordinates, position, text, lines, color}, i) => {
         const box = boxes[i];

@@ -107,6 +107,8 @@ export type ConflictProbingResponse = {
     alerts: AlertAircraft[];
     non_alerts: Aircraft[];
     timestamp: number;
+    /** Set by the IDS when the service hasn't updated it for a while. */
+    isOld: boolean;
 }
 
 export type PredictionReason = 'LEVEL' | 'CLIMB' | 'DESCENT' | 'ASSIGNED' | 'ABOVE_ASSIGNED' | 'STAR_LEVEL' | 'STAR_STEEP';
